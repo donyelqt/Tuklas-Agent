@@ -117,17 +117,6 @@ def load_questions(path: Path | None) -> list[tuple[str, str]]:
 
 
 def run_once(questions: list[tuple[str, str]]) -> dict[str, Any]:
-    """One full retrieval pass over a FRESH ingest and a FRESH index.
-
-    A fresh store per pass is the point: if the two passes shared a store,
-    a pass could reproduce itself through a cached index rather than through
-    determinism.
-
-    The pass is the DIRECT one: it calls ``search_nodes``, which is the
-    vectorless arm's own retrieval tool, over the real corpus. The ARMS
-    pass lives in :func:`run_once_arms` and runs over a synthetic corpus,
-    so that the arms are checked even where the real corpus is absent.
-    """
     import apps.api.retrieval.scoring as scoring
     from apps.api.ingestion.service import ingest_pdf
     from apps.api.retrieval.api import search_nodes
@@ -228,12 +217,6 @@ SYNTHETIC_QUESTIONS: list[tuple[str, str]] = [
 
 
 def _write_synthetic_pdf(path: Path) -> None:
-    """The synthetic statute: one page per article, a heading and a body.
-
-    The same shape ``apps/api/tests/test_evaluation.py`` builds, so the
-    corpus here is a real PDF with a real heading structure and the
-    parser has something to parse.
-    """
     import fitz
 
     document = fitz.open()
@@ -314,7 +297,6 @@ def run_once_arms(questions: list[tuple[str, str]]) -> dict[str, Any]:
 
 
 def _recall(retrieved: list[str], gold: str, k: int) -> float:
-    """Recall@K for a single gold node."""
     return 1.0 if gold in retrieved[:k] else 0.0
 
 
@@ -327,7 +309,6 @@ def _mrr(retrieved: list[str], gold: str, k: int) -> float:
 
 
 def _macro(per_question: list[dict[str, Any]]) -> dict[str, float]:
-    """The macro-averaged metrics over the question set."""
     if not per_question:
         return {}
     out: dict[str, float] = {}
@@ -340,11 +321,6 @@ def _macro(per_question: list[dict[str, Any]]) -> dict[str, float]:
 
 
 def _config_id(weights: dict[str, float], questions: list[tuple[str, str]]) -> str:
-    """The config id of this run, derived the way the checker derives it.
-
-    The derivation is shared with scripts/check_eval_config.py, so the id a
-    run reports and the id a config file declares are the same id.
-    """
     import hashlib
 
     payload = {
@@ -357,15 +333,6 @@ def _config_id(weights: dict[str, float], questions: list[tuple[str, str]]) -> s
 
 
 def _compare_arms(first: dict[str, Any], second: dict[str, Any]) -> list[str]:
-    """The differences between the two passes over the two arms.
-
-    Both halves are checked, because they fail differently: the
-    AGGREGATE can match while the per-question node id lists differ (two
-    questions that swapped ranks leave the mean untouched), and the node
-    id lists can match while the aggregate differs (a change in a
-    question's score that does not move its rank). A pass that checked
-    only one of them would miss half the failures it exists to catch.
-    """
     problems: list[str] = []
     first_aggregates = first.get("aggregates", {})
     second_aggregates = second.get("aggregates", {})
