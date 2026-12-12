@@ -19,13 +19,6 @@ const jetbrainsMono = JetBrains_Mono({
   display: "swap",
 });
 
-/*
- * The Google-served latin subset of JetBrains Mono carries no box-drawing
- * glyphs (U+2500-257F), so the terminal graph's ASCII art fell back to
- * Arial's proportional glyphs and its character grid broke. This full TTF
- * (OFL-licensed, same foundry) supplies the missing glyphs under a second
- * family that globals.css puts behind the Google face in the mono stack.
- */
 const jetbrainsMonoFull = localFont({
   src: "../fonts/jetbrains-mono-full.ttf",
   variable: "--font-jetbrains-mono-full",
