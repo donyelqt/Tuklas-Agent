@@ -38,20 +38,14 @@ from apps.api.evaluation.report import (
     subject_overlap,
 )
 
-#: A node whose heading names an article, and whose text is about legal
-#: separation - so a claim ABOUT separation can share content words with it.
 NODE_ARTICLE = (
     "Article 100. Legal separation.",
     "Article 100. Legal separation may be claimed by the husband or the "
     "wife for any of the following causes.",
 )
 
-#: A CONTAINER node: its heading names no article at all, which is the case
-#: the MODEL bucket structurally cannot reach.
 NODE_SECTION = ("SECTION 4", "The provisions on pledges and mortgages.")
 
-#: A node whose heading writes "ARTICLE" in capitals, as 12 titles in the
-#: corpus do.
 NODE_UPPER = (
     "ARTICLE 437. Ownership.",
     "ARTICLE 437. The owner of a parcel of land is the owner of its "
@@ -72,9 +66,6 @@ def test_heading_article_reads_the_heading_case_insensitively() -> None:
     assert heading_article(NODE_ARTICLE[0]) == 100
     assert heading_article(NODE_UPPER[0]) == 437
     assert heading_article(NODE_SECTION[0]) is None
-    # The FIRST number in the heading is the node's own article, so a
-    # heading that also names another article in its body is read for its
-    # own.
     assert heading_article("Article 247. When a creditor whose claim is not mentioned in article 243") == 247
 
 
@@ -85,10 +76,7 @@ def test_sentence_articles_reads_a_list() -> None:
 
 
 def test_subject_overlap_is_normalised_by_the_sentence() -> None:
-    # Both of the sentence's content words are in the node: 2 / 2.
     assert subject_overlap("legal separation", *NODE_ARTICLE) == 1.0
-    # One of the two: 1 / 2. The node's title and text are BOTH used, and
-    # the denominator is the SENTENCE's word count, not the node's.
     assert subject_overlap("legal zeppelin", *NODE_ARTICLE) == 0.5
     assert subject_overlap("quantum zeppelin embargo", *NODE_ARTICLE) == 0.0
 
@@ -137,17 +125,11 @@ def test_zero_overlap_on_a_container_node_is_off_subject() -> None:
         threshold=85,
     )
     assert len(claims) == 1
-    # The bucket is decided by the heading: a container node names no
-    # article, so the MODEL clause cannot fire and the claim is
-    # OFF-SUBJECT.
     assert claims[0].bucket == BUCKET_OFF_SUBJECT
     assert claims[0].node_id == "n2"
 
 
 def test_a_claim_naming_the_cited_nodes_own_article_is_never_model() -> None:
-    # A single-digit article, so that the number itself is not a content
-    # word (tokens of length 1 are dropped) and the overlap can be 0 while
-    # the sentence names the node's own article.
     node = ("Article 5. Pledge.", "Article 5. A pledge is a contract by which a debtor delivers.")
     claims = classify_citation_claims(
         answer_markdown="Article 5 has nothing to do with zeppelins [1].",
@@ -157,10 +139,6 @@ def test_a_claim_naming_the_cited_nodes_own_article_is_never_model() -> None:
         threshold=85,
     )
     assert len(claims) == 1
-    # Zero overlap, article heading - and still OFF-SUBJECT, because the
-    # sentence names the cited node's own article. That is the case the
-    # MODEL clause is defined to exclude, and it is where the zero-overlap
-    # rule takes over.
     assert claims[0].overlap == 0.0
     assert claims[0].bucket == BUCKET_OFF_SUBJECT
 
@@ -210,8 +188,6 @@ def test_breakdown_counts_the_four_buckets_and_the_off_subject_spread() -> None:
     }
     assert breakdown.failing == 3
     assert breakdown.remainder == 2
-    # The valid row contributes nothing, and the two off-subject claims are
-    # one each in two questions - the SPREAD, not only the total.
     assert breakdown.off_subject_questions == {"q1": 1, "q2": 1}
     assert breakdown.n_off_subject_questions == 2
     assert breakdown.max_off_subject_in_one_question == 1
@@ -236,15 +212,11 @@ def test_a_breakdown_with_no_off_subject_claims_reports_no_spread() -> None:
 
 
 def test_the_published_note_states_both_arms_off_subject_counts() -> None:
-    # A published count for ONE arm reads as a comparison: the reader has
-    # the dense arm's off-subject block and no way to see whether the
-    # vectorless arm has one. So the note carries both, and says so.
     assert "OFF-SUBJECT" in CITATION_METRIC_NOTE
     assert "ON-SUBJECT" in CITATION_METRIC_NOTE
     assert "BOTH ARMS' OFF-SUBJECT COUNTS ARE PUBLISHED" in CITATION_METRIC_NOTE
     assert "the test-48 VECTORLESS arm's off-subject count is 0" in CITATION_METRIC_NOTE
     assert "span 5 QUESTIONS with 5 in the largest single one" in CITATION_METRIC_NOTE
     assert "on dev-24 both arms' off-subject counts are 0" in CITATION_METRIC_NOTE
-    # The three original buckets are not renumbered or dropped.
     assert "the remainder are all still published" in CITATION_METRIC_NOTE
     assert "remainder 47" in CITATION_METRIC_NOTE
