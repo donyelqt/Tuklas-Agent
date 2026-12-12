@@ -64,11 +64,6 @@ WORKFLOW = REPO_ROOT / ".github" / "workflows" / "ci.yml"
 
 
 def _load_module(name: str, path: Path) -> ModuleType:
-    """Load a script by path, without putting the repo root on sys.path.
-
-    The scripts are not a package, so they are loaded the way a tool loads a
-    file: by spec, by path.
-    """
     spec = importlib.util.spec_from_file_location(name, path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
@@ -103,7 +98,6 @@ _SCAN_LOCK = threading.Lock()
 
 @contextmanager
 def _scanner_lock() -> Iterator[None]:
-    """Hold the tree-scan lock for the duration of the block."""
     with _SCAN_LOCK:
         yield
 
@@ -311,7 +305,6 @@ def test_config_id_changes_when_the_config_changes() -> None:
 
 
 def test_config_id_ignores_the_declared_id() -> None:
-    """The id is derived from the content, so declaring it is not circular."""
     run = _valid_config()
     without = derive_config_id(run)
     run["config_id"] = "cfg_0000000000000000"
@@ -336,7 +329,6 @@ def test_the_example_config_has_no_violations() -> None:
 
 
 def test_an_unknown_top_level_key_is_rejected() -> None:
-    """A key the checker cannot check is a key that could change the run."""
     run = _valid_config()
     run["some_unrecognised_knob"] = 3
     violations, _ = check_run_config(run)
@@ -351,7 +343,6 @@ def test_an_unknown_config_key_is_rejected() -> None:
 
 
 def test_the_example_config_is_a_valid_arm_shape() -> None:
-    """The example config uses the arms-as-object shape the runner writes."""
     run = _valid_config()
     assert isinstance(run["arms"], dict)
     assert set(run["arms"]) == {"tuklas", "vector"}
@@ -363,7 +354,6 @@ def test_the_example_config_is_a_valid_arm_shape() -> None:
 
 
 def test_a_renamed_config_key_is_caught_not_ignored() -> None:
-    """A typo in a key name is a failure, not a silently different config."""
     run = _valid_config()
     renamed = copy.deepcopy(run)
     renamed["config"]["judge_promptversion"] = renamed["config"].pop(
@@ -375,18 +365,6 @@ def test_a_renamed_config_key_is_caught_not_ignored() -> None:
 
 
 def _runner_config_module() -> ModuleType | None:
-    """The runner's config module, if it has landed.
-
-    The eval harness owns `apps/api/evaluation/`. When it is not there yet
-    this test skips rather than fails: the checker's own derivation is
-    still pinned by the tests above, and the cross-check becomes meaningful
-    only when there are two implementations to compare.
-
-    It is imported as a PACKAGE module, not loaded by path: the runner's
-    module defines a dataclass, and a dataclass resolved through
-    `importlib.util.module_from_spec` has no `sys.modules` entry, which
-    breaks the dataclass machinery on class creation.
-    """
     path = REPO_ROOT / "apps" / "api" / "evaluation" / "config.py"
     if not path.is_file():
         return None
@@ -400,14 +378,6 @@ def _runner_config_module() -> ModuleType | None:
 
 
 def test_the_checker_and_the_runner_derive_the_same_id() -> None:
-    """Two independent implementations of the same rule must agree.
-
-    The config id is what makes "re-run with the same config id" a
-    checkable statement, and the checker compares a declared id against the
-    id it derives. If the runner derived a DIFFERENT id from the same file,
-    the checker's verdict would be wrong in the one direction that matters:
-    it would reject a run that is actually reproducible.
-    """
     runner = _runner_config_module()
     if runner is None:
         pytest.skip("the evaluation harness has not landed yet")
@@ -425,7 +395,6 @@ def test_the_checker_and_the_runner_derive_the_same_id() -> None:
 
 
 def test_both_derivations_change_when_the_config_changes() -> None:
-    """The id must move with the config, not just be stable."""
     runner = _runner_config_module()
     if runner is None:
         pytest.skip("the evaluation harness has not landed yet")
@@ -438,7 +407,6 @@ def test_both_derivations_change_when_the_config_changes() -> None:
 
 
 def _workflow() -> dict[str, Any]:
-    """The parsed workflow, or a skip if PyYAML is not installed."""
     yaml = pytest.importorskip("yaml", reason="PyYAML is needed to read the workflow")
     parsed = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
     assert isinstance(parsed, dict)
@@ -446,7 +414,6 @@ def _workflow() -> dict[str, Any]:
 
 
 def _step_script(workflow: dict[str, Any], name: str) -> str:
-    """The `run:` block of the named step."""
     for step in workflow["jobs"]["ci"]["steps"]:
         if step.get("name") == name:
             script = step.get("run")
@@ -484,13 +451,6 @@ def test_the_gitleaks_archive_is_downloaded_under_the_name_the_checksum_lists() 
 
 
 def test_the_gitleaks_step_fails_closed_when_the_checksum_is_wrong() -> None:
-    """The gate must still be a gate.
-
-    Two things have to hold at once: the bytes must match the checksum,
-    and the version the binary REPORTS must be the pinned one. A checksum
-    alone proves the bytes are the ones the release published; it does not
-    prove the release is the one the workflow asked for.
-    """
     workflow = _workflow()
     script = _step_script(workflow, "Install gitleaks")
 
@@ -505,13 +465,6 @@ def test_the_gitleaks_step_fails_closed_when_the_checksum_is_wrong() -> None:
 
 
 def test_the_gitleaks_download_stays_out_of_the_checkout() -> None:
-    """The scan step must scan the repository, not the download directory.
-
-    The `gitleaks` step runs `gitleaks detect --source .` in the
-    checkout. The install step used to drop the archive and the
-    checksums file into that same tree, so the scan's input was not the
-    repository. The download goes to its own directory instead.
-    """
     workflow = _workflow()
     script = _step_script(workflow, "Install gitleaks")
 
@@ -522,17 +475,6 @@ def test_the_gitleaks_download_stays_out_of_the_checkout() -> None:
 
 
 def test_the_reproducibility_gate_does_not_need_a_model_backend() -> None:
-    """The reproducibility gate must not need a live LLM.
-
-    The defect this pins: the script's ARMS pass built the arms WITHOUT a
-    generator, so each arm fell back to `generator_from_env()` -- the real
-    local model -- and the pass died with `LLM_UNAVAILABLE` on a CI
-    runner that has no model backend, before it compared anything.
-
-    The script is checked here on its own terms: it must build the arms
-    with the deterministic stub, and the stub must be the model's
-    generator, not the environment's.
-    """
     script = (REPO_ROOT / "scripts" / "check_reproducibility.py").read_text(
         encoding="utf-8"
     )
@@ -553,15 +495,6 @@ def test_the_reproducibility_gate_does_not_need_a_model_backend() -> None:
 def test_the_workflow_file_is_valid_yaml_and_every_run_block_is_valid_bash(
     tmp_path: Path,
 ) -> None:
-    """The workflow must parse, and every `run:` block must be valid bash.
-
-    A workflow that does not parse never runs; a `run:` block with a bash
-    syntax error fails at the point of the error rather than at review.
-
-    The block is handed to bash as a FILE, not on stdin: the `bash` on a
-    Windows host is the WSL launcher, and it does not read a script from
-    its standard input the way a Linux bash does.
-    """
     workflow = _workflow()
     steps = workflow["jobs"]["ci"]["steps"]
     assert steps, "the workflow has no steps"
@@ -588,7 +521,6 @@ def test_the_workflow_file_is_valid_yaml_and_every_run_block_is_valid_bash(
 
 
 def _git_bash() -> str | None:
-    """Git Bash, on a Windows host that has no bash on PATH."""
     for candidate in (
         r"C:\Program Files\Git\bin\bash.exe",
         r"C:\Program Files\Git\usr\bin\bash.exe",
@@ -625,12 +557,6 @@ echo "${FAKE_GITLEAKS_VERSION}"
 
 
 def _gzip_tarball_with_gitleaks() -> bytes:
-    """A real gzip tarball holding a `gitleaks` file, built in memory.
-
-    The step untars the archive it downloaded, so the staged archive has to
-    be a real one. It is built in memory rather than on disk so the test
-    does not depend on `tar` being on the PATH of the machine running it.
-    """
     import io
     import tarfile
 
@@ -645,7 +571,6 @@ def _gzip_tarball_with_gitleaks() -> bytes:
 
 @dataclass
 class _StepRun:
-    """What running a workflow step against stubs produced."""
 
     returncode: int
     stdout: str
@@ -659,7 +584,6 @@ class _StepRun:
         return self.stdout + self.stderr
 
     def dir_exists(self, path: str) -> bool:
-        """Whether `path` is a directory, as this step's own bash sees it."""
         probe = subprocess.run(
             [self.bash, "-c", '[ -d "$1" ] && echo yes || echo no', "_", path],
             capture_output=True,
@@ -675,15 +599,6 @@ def _run_gitleaks_step(
     *,
     reported_version: str = "8.30.1",
 ) -> _StepRun:
-    """Run the workflow's `Install gitleaks` step against stubs.
-
-    The step is the REAL `run:` block out of the workflow file, executed by
-    a real bash, with `curl`, `sudo` and `gitleaks` replaced by stubs. That
-    is what makes the assertions below about BEHAVIOUR rather than about
-    the shape of the script: a step that reads correctly but dies on the
-    wrong exit status fails here, and no amount of reading the source would
-    have said so.
-    """
     bash = _git_bash() or shutil.which("bash")
     if bash is None:
         pytest.skip("no bash on PATH to execute the gitleaks step with")
@@ -771,13 +686,6 @@ def test_the_gitleaks_step_names_the_missing_archive_when_it_is_not_listed(
 def test_the_gitleaks_step_passes_when_the_checksums_file_lists_the_archive(
     tmp_path: Path,
 ) -> None:
-    """The happy path must still work, and must install the pinned version.
-
-    The counterpart of the fail-closed case: a step that fails everything
-    is not a gate either. The archive is downloaded, its bytes are checked
-    against the checksums file, and the version the binary reports is
-    compared against the pin.
-    """
     result = _run_gitleaks_step(
         tmp_path,
         "{digest}  gitleaks_8.30.1_linux_x64.tar.gz\n",
@@ -802,12 +710,6 @@ def test_the_gitleaks_step_passes_when_the_checksums_file_lists_the_archive(
 def test_the_gitleaks_step_rejects_a_binary_that_reports_another_version(
     tmp_path: Path,
 ) -> None:
-    """The reported version must be the pinned one.
-
-    The checksum proves the bytes are the ones the release published; it
-    does not prove the release is the one the workflow asked for. A
-    binary that reports a different version must be rejected.
-    """
     result = _run_gitleaks_step(
         tmp_path,
         "{digest}  gitleaks_8.30.1_linux_x64.tar.gz\n",
@@ -823,14 +725,6 @@ def test_the_gitleaks_step_rejects_a_binary_that_reports_another_version(
 def test_the_gitleaks_step_downloads_outside_the_checkout_and_cleans_up(
     tmp_path: Path,
 ) -> None:
-    """The download must not land in the checkout, and must not be left behind.
-
-    The `gitleaks` step runs `gitleaks detect --source .` in the checkout.
-    The install step used to drop the archive and the checksums file into
-    that same tree, so the scan's input was not the repository. The
-    download goes to its own directory -- and that directory is removed
-    again, on the way out, however the step ends.
-    """
     result = _run_gitleaks_step(
         tmp_path,
         "{digest}  gitleaks_8.30.1_linux_x64.tar.gz\n",
@@ -850,7 +744,6 @@ _STUB_PDF = b"%PDF-1.4 corpus bytes served by the stub\n"
 
 
 class _StubResponse:
-    """The part of an http.client response the fetch script uses."""
 
     def __init__(self, payload: bytes) -> None:
         self.payload = payload
@@ -867,7 +760,6 @@ class _StubResponse:
 
 @dataclass
 class _FetchRun:
-    """What driving the fetch script's `fetch` produced."""
 
     status: int
     attempts: int
@@ -967,13 +859,6 @@ def test_the_fetch_gives_up_loudly_after_the_full_backoff(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """Every attempt failing is the UNREACHABLE outcome, and nothing is written.
-
-    The line this prints is the one the CI step quotes in its warning, so it
-    has to name the artifact, the URL, the error and the number of attempts:
-    that is what tells a reader a host was down rather than a download was
-    broken.
-    """
     run = _run_fetch(monkeypatch, tmp_path, fail_times=99)
     captured = capsys.readouterr()
     combined = captured.out + captured.err
@@ -1013,12 +898,6 @@ def test_the_fetch_does_not_retry_a_checksum_mismatch_and_writes_nothing(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """The case that must stay HARD: the host answered with the wrong bytes.
-
-    A corpus that is not the one docs/CORPUS.md records invalidates every gold
-    node id, so this is not a third-party uptime problem and must not be
-    tolerated, retried, or softened. The wrong bytes are never written.
-    """
     recorded = hashlib.sha256(b"the artifact docs/CORPUS.md records").hexdigest()
     run = _run_fetch(
         monkeypatch,
@@ -1046,7 +925,6 @@ def test_the_fetch_keeps_an_artifact_that_is_already_the_recorded_one(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """An artifact that is already there is not downloaded again."""
     run = _run_fetch(
         monkeypatch,
         tmp_path,
@@ -1064,13 +942,6 @@ def test_the_fetch_keeps_an_artifact_that_is_already_the_recorded_one(
 def test_the_script_attempts_every_named_artifact_whatever_the_other_did(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Neither corpus's failure may prevent the other's attempt.
-
-    The defect this pins: the step ran the primary and the secondary from one
-    shell under `set -e`, so the primary's failure aborted the step and the
-    secondary was never attempted -- or, in the other order, the secondary's
-    failure would have hidden a working primary.
-    """
     primary = _fetch_corpus.PRIMARY[0]
     secondary = _fetch_corpus.SECONDARY[0]
     calls: list[str] = []
@@ -1103,11 +974,6 @@ def test_the_script_attempts_every_named_artifact_whatever_the_other_did(
 def test_the_script_fetches_only_the_corpus_it_was_asked_for(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The selector the CI step uses to keep the two outcomes apart.
-
-    Both artifacts in one invocation would put them back under one exit
-    status, which is exactly the coupling the step exists to remove.
-    """
     primary = _fetch_corpus.PRIMARY[0]
     secondary = _fetch_corpus.SECONDARY[0]
     calls: list[str] = []
@@ -1178,7 +1044,6 @@ exit "$(cat "${STAGING_DIR}/pytest-status.txt")"
 
 @dataclass
 class _ScriptedStepRun:
-    """What running a workflow step against a scripted stub produced."""
 
     returncode: int
     stdout: str
@@ -1192,7 +1057,6 @@ class _ScriptedStepRun:
 
 @dataclass
 class _Sandbox:
-    """A bash sandbox with a stubbed `poetry` first on the PATH."""
 
     bash: str
     sandbox: Path
@@ -1239,7 +1103,6 @@ class _Sandbox:
 
 
 def _start_sandbox(tmp_path: Path, stub: str) -> _Sandbox:
-    """A sandbox holding the stub, with the directories the step writes into."""
     bash = _git_bash() or shutil.which("bash")
     if bash is None:
         pytest.skip("no bash on PATH to execute the workflow's steps with")
@@ -1255,7 +1118,6 @@ def _start_sandbox(tmp_path: Path, stub: str) -> _Sandbox:
 
 
 def _fetched_names() -> dict[str, str]:
-    """The stub's canned artifact names and URLs, which are the real ones."""
     return {
         "FAKE_PRIMARY_NAME": _fetch_corpus.PRIMARY[0],
         "FAKE_PRIMARY_URL": _fetch_corpus.PRIMARY[1],
@@ -1279,7 +1141,6 @@ def _run_fetch_step(tmp_path: Path, plan: str) -> _ScriptedStepRun:
 
 
 def _requested(calls: list[str], corpus: str) -> bool:
-    """Whether one of the step's calls asked for that corpus, by selector."""
     return any(line.endswith(f"--corpus {corpus}") for line in calls)
 
 
@@ -1324,11 +1185,6 @@ def test_the_fetch_step_degrades_and_still_exits_zero_when_a_host_never_answers(
 def test_the_fetch_step_degrades_when_only_the_secondary_is_unreachable(
     tmp_path: Path,
 ) -> None:
-    """The other direction: a working primary is reported as verified.
-
-    The primary matters far more than the secondary, and a degraded secondary
-    must not be reported as if the primary had failed.
-    """
     result = _run_fetch_step(tmp_path, "0 3")
 
     assert result.returncode == 0, result.output
@@ -1344,7 +1200,6 @@ def test_the_fetch_step_degrades_when_only_the_secondary_is_unreachable(
 def test_the_fetch_step_warns_once_per_artifact_when_neither_host_answers(
     tmp_path: Path,
 ) -> None:
-    """Both artifacts degrade independently, and both are reported."""
     result = _run_fetch_step(tmp_path, "3 3")
 
     assert result.returncode == 0, result.output
@@ -1358,12 +1213,6 @@ def test_the_fetch_step_warns_once_per_artifact_when_neither_host_answers(
 def test_the_fetch_step_fails_hard_on_a_checksum_mismatch_and_still_attempts_both(
     tmp_path: Path,
 ) -> None:
-    """The hard outcome stays hard, and does not stop the other attempt.
-
-    A checksum mismatch is the case that must NOT be softened: the step must
-    fail on it. It must also still attempt the secondary, because the primary
-    being the wrong artifact says nothing about the secondary.
-    """
     result = _run_fetch_step(tmp_path, "1 0")
 
     assert result.returncode != 0, (
@@ -1381,7 +1230,6 @@ def test_the_fetch_step_fails_hard_on_a_checksum_mismatch_and_still_attempts_bot
 def test_the_fetch_step_still_attempts_the_primary_when_the_secondary_fails_hard(
     tmp_path: Path,
 ) -> None:
-    """The reverse direction of the same rule."""
     result = _run_fetch_step(tmp_path, "0 1")
 
     assert result.returncode != 0, result.output
@@ -1397,7 +1245,6 @@ def test_the_fetch_step_still_attempts_the_primary_when_the_secondary_fails_hard
 def test_the_fetch_step_passes_with_no_warning_when_both_artifacts_verify(
     tmp_path: Path,
 ) -> None:
-    """A step that warns about everything is not a check either."""
     result = _run_fetch_step(tmp_path, "0 0")
 
     assert result.returncode == 0, result.output
@@ -1441,13 +1288,6 @@ def test_the_pytest_step_reports_the_skips_and_names_the_corpus_ones(
 def test_the_pytest_step_does_not_call_a_non_corpus_skip_a_corpus_skip(
     tmp_path: Path,
 ) -> None:
-    """The discrimination, from the other side.
-
-    The suite has skips that have nothing to do with the corpus (the opt-in
-    live-LLM test). Reporting those as corpus-dependent would make the warning
-    noise, and a warning that fires on a healthy run is a warning nobody
-    reads.
-    """
     sandbox = _start_sandbox(tmp_path, _POETRY_PYTEST_STUB)
     (sandbox.staging / "pytest-output.txt").write_text(
         "SKIPPED [1] apps\\api\\tests\\test_generation.py:1270: live local LLM test: set TUKLAS_LIVE_LLM=1 to run it\n"
@@ -1468,11 +1308,6 @@ def test_the_pytest_step_does_not_call_a_non_corpus_skip_a_corpus_skip(
 def test_the_pytest_step_still_reports_the_skips_when_the_suite_is_red(
     tmp_path: Path,
 ) -> None:
-    """The report must survive a failing suite, and the gate must not move.
-
-    The step exits with pytest's own status, so a red suite stays red; the
-    difference is that the log also says how much of the suite did not run.
-    """
     sandbox = _start_sandbox(tmp_path, _POETRY_PYTEST_STUB)
     (sandbox.staging / "pytest-output.txt").write_text(
         "FAILED apps\\api\\tests\\test_retrieval.py:100: assert 0\n"
