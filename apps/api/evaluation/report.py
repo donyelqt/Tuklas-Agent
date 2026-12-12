@@ -39,36 +39,18 @@ from typing import Any
 from apps.api.agent.stoplist import STOPLIST
 from apps.api.evaluation.scorer import citation_supports, split_citation_claims
 
-# ---------------------------------------------------------------------------
 # The R9 rule, and the four buckets its REMAINDER splits into.
-#
 # R9 is ONE rule, applied identically to every (run, arm) pair, and it has
-# FOUR buckets rather than three: the fourth (OFF-SUBJECT) splits the
-# third (SCORER, printed as "remainder") MECHANICALLY, with the SAME
 # overlap measure R9 already defines. The three definitions R9 needs -
-# CONTENT WORDS, OVERLAP and ARTICLE EXTRACTION - live HERE, once, and the
-# note below quotes them; there is no second copy of any of them.
-#
-# The split exists because the remainder was a CATCH-ALL covering two
-# opposite things: "the model was right and the string rule was strict"
-# (the vectorless arm) and "the model cited something unrelated" (the
-# dense arm). A bucket a reader cannot reason about is not a measurement.
-# ---------------------------------------------------------------------------
 
-#: A token of the CONTENT WORDS definition: the lowercase alphanumeric
 #: runs of the text, of length >= 2, with the repository's own versioned
-#: stoplist removed (apps/api/agent/stoplist.py, STOPLIST, version
 #: fts5-english-v1 - the list the run configs already pin).
 _CONTENT_WORD_RE = re.compile(r"[a-z0-9]+")
 
-#: The node's OWN HEADING read for its article number. The heading is
 #: case-insensitive because the corpus carries BOTH "Article 213." and
 #: "ARTICLE 437."; a case-sensitive read misses the second kind, and a
-#: node whose heading is missed is a node the MODEL bucket cannot reach.
-#: The FIRST number in the heading is the node's own article: a heading
 #: that also cites another article in its body ("Article 247. When a
 #: creditor whose claim is not mentioned in article 243 ...") names the
-#: node's own article first.
 _HEADING_ARTICLE_RE = re.compile(r"^\s*Article\s+(\d+)\b", re.IGNORECASE)
 
 #: The SENTENCE's article references, read as a LIST: "Articles 55, 61,
@@ -78,7 +60,6 @@ _SENTENCE_ARTICLES_RE = re.compile(r"\bArticles?\s+(\d+(?:\s*,\s*\d+)*)", re.IGN
 #: The abbreviated form, "Art. 1318".
 _SENTENCE_ARTICLE_ABBR_RE = re.compile(r"\bArt\.\s*(\d+)", re.IGNORECASE)
 
-#: The overlap at or below which a claim is "essentially no overlap" - the
 #: MODEL bucket's threshold, unchanged from R9.
 MODEL_OVERLAP_MAX = 0.20
 
@@ -145,9 +126,6 @@ BUCKET_MODEL = "model"
 BUCKET_OFF_SUBJECT = "off-subject"
 BUCKET_ON_SUBJECT = "on-subject"
 
-#: The note that every report carries about the arms' asymmetry. It is a
-#: CONSTANT, not a parameter, because it is a fact about the system and
-#: not about any particular run.
 ASYMMETRY_NOTE = (
     "The two arms differ in more than the retrieval MECHANISM. They differ "
     "in the CHANNELS they can use, and three of the vectorless arm's five "
@@ -171,28 +149,11 @@ ASYMMETRY_NOTE = (
     "both arms' numbers and no verdict."
 )
 
-#: The note about the 'title' and 'hier' channels, which is a SEPARATE
-#: disclosure from the ident one because it is about a different thing.
-#:
-#: The ident asymmetry is about a QUERY that names a provision. The title
-#: and hier asymmetries are about EVERY query: the title channel fires on
-#: almost every hit, and the hier channel fires on almost every hit, so
-#: they move the ranking everywhere, not only on the direct-lookup
-#: category.
-#:
-#: Measured on the Civil Code over the dev split's answerable questions
-#: (the numbers below are what the report states, so a reader can hold
-#: the disclosure to a measurement):
-#:
 #: * 'title' > 0 on 96.5% of the vectorless arm's hits;
 #: * 'hier' > 0 on 97.8% of them;
 #: * zeroing both changes the top-10 ORDER on 21 of 23 dev questions
 #:   (22 of 23 when 'ident' is zeroed too), and on 40 of 41 test
-#:   questions.
-#:
 #: The dense arm's 'title' and 'hier' components are 0.0 for every node by
-#: construction (experiments/vector/index.py), so these two channels are
-#: vectorless-only, exactly as 'ident' is.
 TITLE_HIER_ASYMMETRY_NOTE = (
     "The 'title' and 'hier' components are VECTORLESS-ONLY channels, and "
     "they are not a corner case the way 'ident' is. The dense arm's 'title' "
@@ -209,29 +170,13 @@ TITLE_HIER_ASYMMETRY_NOTE = (
     "NOT like-for-like."
 )
 
-#: The note about what the two arms' latency numbers MEASURE.
-#:
-#: Both arms' retrieval latency is the SUM of the agent's own
-#: ``search_nodes`` calls - the calls that produced the ranking the
-#: metric is measured over. That is the same work on both sides, so the
-#: two numbers ARE comparable as "the cost of the agent's retrieval", and
-#: the difference between them is the difference between the two arms'
-#: per-query work.
-#:
-#: That per-query work is NOT the same unit. The dense arm's is a matrix
-#: product over a PRE-BUILT index: the corpus is embedded once, and a
 #: query is one query-vector against a 2,579-row matrix (measured: 0.36 ms
 #: for the 2,579 x 384 product). The vectorless arm's is a full-document
 #: BM25 RE-SCORE per query (measured on the Civil Code: 141 ms of the
 #: 153 ms is the lex layer alone, plus 72 ms for the title channel and
 #: 17 ms to load the candidates).
-#:
-#: So the two numbers are not a like-for-like cost comparison, and
 #: NEITHER includes the build of its own index: the dense arm's ~4.5-minute
-#: corpus embed is outside the measured retrieval latency, and the
 #: vectorless arm's BM25 corpus build is outside it too. A reader who
-#: compares the two latencies as "the cost of the mechanism" is comparing
-#: a query against a pre-built artifact with a query against a re-score.
 LATENCY_UNITS_NOTE = (
     "The two arms' retrieval latencies are NOT the same unit of work, so "
     "they are not a like-for-like cost comparison. Both numbers are the "
@@ -253,27 +198,10 @@ LATENCY_UNITS_NOTE = (
     "cost of the mechanism'."
 )
 
-#: The note about the spot check's METHOD.
-#:
 #: evaluation.md §4 asks for a stratified 20% sample of the test answers
 #: RE-SCORED BY THE BUILDER, and a disagreement above 15% invalidates the
-#: judge run. What the harness actually performs, when no builder
-#: re-scores are supplied, is a MECHANICAL re-judge: the same versioned
-#: prompt, the same backend, the same temperature and seed, the same
-#: evidence. That measures the judge's SELF-CONSISTENCY - whether it
-#: gives the same verdict twice - and NOT the agreement between a careful
-#: human and the judge.
-#:
-#: The two answer different questions, so the number must be labelled:
-#:
-#: * the self-consistency number answers "is the judge stable?";
-#: * the builder's number answers "does the judge agree with a careful
-#:   human?".
-#:
 #: The second is the one evaluation.md §4 asks for. A report that printed
 #: "disagreement: 0.017" without the method would let a reader assume the
-#: second, so the method is printed BY NAME, next to the number, and the
-#: report says in plain words which measurement it is.
 SPOT_CHECK_METHOD_NOTE = (
     "The spot check's METHOD matters as much as its number, and the method "
     "is printed beside the disagreement above. 'mechanical-rejudge (judge "
@@ -288,24 +216,8 @@ SPOT_CHECK_METHOD_NOTE = (
     "measurement that was not taken."
 )
 
-#: The note about the reproducibility acceptance and what is actually
-#: checked.
-#:
 #: evaluation.md §8 asks for "Re-run with same config id reproduces
 #: retrieval exactly, generation within +/-5pp". The retrieval half is
-#: checked by ``scripts/check_reproducibility.py``: it runs the retrieval
-#: pass TWICE over two fresh ingests and two fresh index builds, and
-#: compares the per-question node id lists and the macro-averaged metrics
-#: element for element.
-#:
-#: The GENERATION half is NOT checked by anything in this repository, and
-#: the report says so rather than letting the reader assume the whole
-#: acceptance was met. The reason is structural, not an oversight: the
-#: generation half is a property of a local model call, so checking it
-#: needs a live model backend and a run that costs minutes per question.
-#: A script that cannot run without a model must not be the only witness
-#: for a claim that is published next to a number, so the claim is
-#: published as UNCHECKED.
 GENERATION_REPRODUCIBILITY_NOTE = (
     "The reproducibility acceptance has TWO halves, and only one of them "
     "is checked here. evaluation.md section 8 asks for 'Re-run with same "
@@ -322,8 +234,6 @@ GENERATION_REPRODUCIBILITY_NOTE = (
     "generation numbers as a reproduced measurement."
 )
 
-#: The note about the 'ref' component, which is structurally zero on this
-#: corpus because the references_ table is empty.
 REF_COMPONENT_NOTE = (
     "The 'ref' scoring component is 0 for every node on this corpus. Its only "
     "edge source is the references_ table, and ingestion does not populate it "
@@ -333,7 +243,6 @@ REF_COMPONENT_NOTE = (
     "reader to discover it."
 )
 
-#: The note about what the abstention score measures.
 ABSTENTION_NOTE = (
     "The abstention score measures the system's ability to refuse a question "
     "whose VOCABULARY is absent from the corpus. That is a weaker test than "
@@ -344,157 +253,60 @@ ABSTENTION_NOTE = (
     "quality, not a measurement of it."
 )
 
-#: The note about what the citation-accuracy number MEASURES, and the
 #: MEASURED breakdown of its failures under the ONE uniform rule (R9).
-#:
-#: The metric is the fraction of ANSWERS whose every citation supports the
-#: sentence it is attached to. The support check is MECHANICAL and
-#: arm-blind: the answer is split into (marker, sentence) pairs, and the
-#: cited node's text is compared with the sentence by the shared scorer's
-#: rule - the normalized sentence is a substring of the node's text, or the
-#: RapidFuzz token_set_ratio is at least the run's own fuzzy_threshold.
-#:
 #: A number that falls below 1.0 is therefore a number about the PAIR of
-#: (the model's citation, this string rule), and a number printed ALONE
-#: invites exactly one reading - "the model cites badly" - which the
-#: measurement does not support. So the report carries the BREAKDOWN, not
-#: just the ratio.
-#:
 #: R9 is ONE rule, applied identically to every (run, arm) pair. For each
-#: (marker, sentence) pair whose cited node does not support the sentence
-#: under the shared scorer at the run's threshold:
-#:
-#: * MARKER - the marker names no citation in the row's citation list. A
-#:   NOTATION failure, not a citation error.
-#: * MODEL - the cited node's OWN HEADING names a statutory article A, AND
-#:   the sentence does NOT name A, AND the sentence's content words have
 #:   essentially no overlap with the node's (overlap <= 0.20). A citation
-#:   to a provision the sentence is not about.
-#: * OFF-SUBJECT - every other failing claim whose sentence shares NO
 #:   content word with the cited node (overlap == 0). The cited node is
-#:   not about the sentence's subject at all. This is a LOWER BOUND on
-#:   real miscitations.
 #: * ON-SUBJECT - every other failing claim with overlap > 0. The cited
-#:   node IS about the sentence's subject, so no string rule can match a
-#:   proposition ABOUT a provision to the provision's own words: this is
-#:   most likely the scorer being strict.
-#:
-#: The three definitions the rule needs, stated so a reader can reproduce it:
-#:
 #: * CONTENT WORDS: the lowercase alphanumeric tokens of length >= 2 of the
-#:   text, with the repository's own versioned stoplist removed
 #:   (apps/api/agent/stoplist.py, STOPLIST, version fts5-english-v1 - the
-#:   list the run configs already pin).
-#: * OVERLAP: |sentence content words AND node content words| divided by
-#:   |sentence content words| - the subject-overlap, normalised by the
-#:   SENTENCE. The node's content words are its TITLE and its TEXT
-#:   together.
-#: * ARTICLE EXTRACTION: the node's own heading is read for "Article N",
 #:   case-INSENSITIVELY (the corpus carries both "Article 213." and
 #:   "ARTICLE 437."), taking the FIRST number in it; the SENTENCE's
 #:   article references are read as a LIST, so "Articles 55, 61, 68"
-#:   yields all three numbers.
-#:
-#: The fourth bucket is a MECHANICAL SPLIT of the third, with the SAME
-#: overlap measure the rule already defines: OFF-SUBJECT is the remainder
 #: at overlap == 0, ON-SUBJECT is the remainder at overlap > 0. The third
-#: bucket was a catch-all covering two OPPOSITE things - "the model was
-#: right and the string rule was strict" (the vectorless arm) and "the
-#: model cited something unrelated" (the dense arm) - and a bucket a
-#: reader cannot reason about is not a measurement. The three original
-#: buckets are NOT renumbered and NOT dropped: MARKER, MODEL and the
-#: remainder (ON-SUBJECT plus OFF-SUBJECT) are all still published.
-#:
-#: WHAT A READER NEEDS TO REPRODUCE IT: the run's `retrieval_runs` rows
-#: (`answer_markdown`, `citation_node_ids`, `citations_valid`) and the
-#: `nodes` table (`id`, `title`, `text`). Nothing else - no model, no index,
-#: no re-run. The marker-to-node mapping is POSITIONAL: marker m is the
-#: m-th id in `citation_node_ids`.
-#:
-#: MEASURED, by the rule above, on the two published runs:
-#:
-#:   run / arm             failing  marker  model  off-subj  on-subj  remainder
 #:   test-48 vectorless         56       3      7         0       46         46
 #:   test-48 dense              62       4     11        16       31         47
 #:   dev-24  vectorless         45       2     12         0       31         31
 #:   dev-24  dense              52       0     13         0       39         39
-#:
-#: The OFF-SUBJECT counts are a LOWER BOUND on real miscitations, and the
-#: per-QUESTION spread matters as much as the total, so BOTH arms' spreads
 #: are recorded here and published in the note. The dense arm's 16 test-48
 #: off-subject claims span 5 QUESTIONS (5, 4, 3, 2 and 2 of them
 #: respectively: q070, q069, q059, q046, q066), with 5 in a single
-#: question - so the off-subject block is a few questions' worth of an
-#: answer about something else, not a property of every question. The
 #: VECTORLESS arm's off-subject count is 0 on BOTH runs (0 questions
 #: spanned, largest 0), and on dev-24 the DENSE arm's is 0 as well (0 of
 #: its 39 remainder claims, 0 questions, largest 0); the same is true of
 #: the dev-24 vectorless arm (0 of its 31). Publishing only the dense arm's
 #: test-48 figure would make the comparison asymmetric, so all four cells'
-#: off-subject counts and spreads are published.
-#:
 #: Two facts behind the dense arm's test-48 block, because they decide how
 #: a reader should read it. All 16 claims cite a CONTAINER node whose
 #: heading names no article at all - "SECTION 3." (9 claims), "SECTION 4"
 #: (3), "SUBSECTION 3. Rescission and Nullity of Partition" (2),
 #: "SECTION 5" (1) and "SUBSECTION 2. Warranty Against Hidden Defects of
 #: or Encumbrances Upon the Thing Sold" (1) - which is exactly why the
-#: MODEL bucket cannot reach them: its article clause never fires. And two
-#: further zero-overlap
 #: dense claims on test-48 (both in q068) are classed MODEL, because there
-#: the cited node's heading DOES name an article the sentence does not; the
 #: arm's zero-overlap total on test-48 is therefore 18 claims across 6
 #: questions, of which the off-subject bucket holds 16 across 5.
-#:
-#: The CORRECTION, stated explicitly. The previous version of this note
 #: published 52 / 1 / 3 (vectorless) and 34 / 24 / 4 (dense) on test-48,
 #: and 39 / 4 / 2 (vectorless) and 41 / 11 / 0 (dense) on dev-24. Those
 #: numbers did not come from ONE rule. A search of 768,848 rule variants -
-#: each a (content-word definition, article-extraction rule, node side,
-#: overlap denominator, threshold) combination - found NO rule reproducing
-#: all four published splits, and NO rule reproducing the two arms'
 #: published splits of the SAME split: 3,144 of the rules reproduce both
 #: VECTORLESS published splits and 336 reproduce both DENSE published
-#: splits, but the two sets do not intersect, so the two published numbers
 #: came from two DIFFERENT rules. R9 as stated in this note reproduces
-#: NEITHER published split, and the dense split could not have come from
-#: the rule the previous note stated - that is decidable WITHOUT any
-#: search: the stated rule required the SENTENCE to name an article, and on
 #: test-48 only 6 of the dense arm's 58 resolvable failing rows have a
-#: sentence naming a DIFFERENT article, so any rule of that shape can
 #: class at most 6 rows as "model" - the published split says 24. On
 #: dev-24 the same bound is 10 and the published split says 11. So the
 #: "24 model cited badly (39%)" figure and the sentence built on it - "the
 #: dense arm is the one with a real miscitation problem, at 39% of its
-#: failures" - are WITHDRAWN. What replaces them is this note's own four
 #: counts: the mechanically decidable count is 11 of 62 (18%) and 7 of 56
 #: (13%) on test-48, and 13 of 52 (25%) and 12 of 45 (27%) on dev-24, for
-#: the dense and the vectorless arm respectively.
-#:
-#: The number is a LOWER BOUND on citation quality, dominated by the
-#: scorer's strictness: no string rule can match a proposition ABOUT a
-#: provision to the provision's own words. The sharpest SCORER case is a
 #: sentence reading "Article 53 and Article 64 discuss requisites for
 #: marriage, not for offers or acceptances" citing Article 53, whose
 #: ENTIRE text is a 93-character lead-in - unambiguously correct, and
-#: classed SCORER. The vectorless arm's remainder is ON the sentence's
 #: subject: its median subject-overlap over its remainder claims is 0.33 on
 #: test-48 and 0.42 on dev-24, so its citations are about the sentence's
-#: subject and the string rule cannot match them.
-#:
-#: The two arms' lower bounds are NOT COMPARABLE with each other, and the
-#: dense arm's REAL weakness is the off-subject block INSIDE its
 #: remainder: 16 of its 47 test-48 remainder claims share ZERO content
 #: words with the cited node, in 5 questions - for example an answer
-#: stating "The provided evidence does not contain any information
-#: relevant to explicate spectrometer centrifuge embargo" and then citing
 #: five unrelated provisions. Those are the rows R9's MODEL bucket cannot
-#: reach, because their sentences name no article at all and their cited
-#: nodes are container nodes whose headings name no article either, so the
-#: article clause never fires. An off-subject claim is not PROOF of a
-#: miscitation either: the count is a LOWER BOUND, and a claim whose node
-#: does share content words with the sentence can still cite the wrong
-#: provision, which this rule cannot see.
 CITATION_METRIC_NOTE = (
     "The citation-accuracy number is a MEASUREMENT OF A PAIR: the model's "
     "citations AND the support rule's sensitivity, and a reader must not "
@@ -625,43 +437,13 @@ CITATION_METRIC_NOTE = (
     "provision, which this rule cannot see."
 )
 
-#: The note about the two arms' abstention scores.
-#:
-#: This is a STRUCTURAL difference in WHEN the two arms' gates fire, and
-#: it is measured, not theorised.
-#:
 #: The support rule is "the node's lex component is above 0". The
-#: vectorless arm's ``lex`` layer is ALL-ZERO when no query term matches
-#: any node, so its gate fails CLOSED on that condition and the run
-#: abstains. The dense arm's score is a COSINE SIMILARITY, which is
-#: non-zero for every node against every query; the min-max normalization
 #: then gives the nearest neighbour a lex of 1.0, so the dense arm's gate
-#: CANNOT FAIL ON THE LEXICAL CONDITION AT ALL. The dense arm therefore
-#: refuses far less often, and most of the difference between the two
-#: arms' abstention scores is this structural difference in the gate's
-#: trigger, not a difference in the model's willingness to answer.
-#:
-#: The dense arm's score is NOT a structural constant, though, and an
-#: earlier version of this note said it was: it claimed the dense arm's
 #: abstention score was STRUCTURALLY 0, and the measured run contradicts
-#: that. The dense arm's gate can fail on a NON-LEXICAL condition, and
-#: two such conditions are measured in this run:
-#:
-#: * the EVIDENCE LENGTH FLOOR. The evidence gate keeps a node only when
 #:   its text is at least 50 characters. The dense arm's cosine ranks a
 #:   cluster of short SECTION nodes (11 to 40 characters of text) at the
-#:   very top for an out-of-vocabulary question; every one of them is
-#:   dropped by the floor, the kept set is EMPTY, and the gate fails.
 #: * the TOP-8 EVIDENCE WINDOW. The agent merges every sub-question's
 #:   supporters, sorts them by score and keeps the top 8. A sub-question
-#:   whose supporters all score below the other sub-questions' supporters
-#:   loses every one of them to that cut, is left with NO supporter in the
-#:   kept set, and the gate fails closed. The kept set is not empty in
-#:   this case, which is what distinguishes it from the length floor.
-#:
-#: So the number above is a MEASURED COUNT of the unanswerable questions
-#: the arm refused, not a constant of the arm, and the count beside it is
-#: how many there were to refuse.
 DENSE_GATE_NOTE = (
     "The two arms' abstention scores are MEASURED COUNTS of the "
     "unanswerable questions each arm refused - not constants of the arm - "
@@ -696,29 +478,9 @@ DENSE_GATE_NOTE = (
 )
 
 #: The note about what the v2 VERIFICATION number MEASURES.
-#:
 #: The v2 layer checks each answer's claims against the cited nodes with
-#: three mechanical rules - quantity, article identifier and polarity - plus
 #: the v1 scorer's support check, and a strict gate over the whole answer.
-#: It is a LOWER BOUND on answer quality for three reasons:
-#:
-#: * the support check is the same string rule that dominates the citation
-#:   metric's remainder, so a proposition ABOUT a provision cannot be matched
-#:   to the provision's own words by a string rule;
-#: * a check the evidence cannot decide scores neither a pass nor a
-#:   mismatch, so a node that states no quantity removes the number check
-#:   rather than passing it, and an undecided check is reported as
-#:   ``answer_semantic_uncertainty`` rather than being folded silently into
-#:   the pass rate;
-#: * the gate does NOT require a gold node to be cited. Whether the right
-#:   provision was retrieved is a retrieval question, and it is reported
 #:   beside the gate as the run's Recall@5; folding it into ``answer_verified``
-#:   would make one number answer two questions.
-#:
-#: The counts are TOTALS over the arm's answerable rows, and the two rates
-#: are averages over the same rows. An unanswerable row is excluded from the
-#: rates because it passes as a refusal, which is a property of the question
-#: rather than of the answer.
 V2_VERIFICATION_NOTE = (
     "The numbers above are LOWER BOUNDS on answer quality. The support check "
     "is a string rule, so a proposition ABOUT a provision cannot be matched to "
@@ -736,45 +498,15 @@ V2_VERIFICATION_NOTE = (
 )
 
 
-#: The note about the INSTRUMENT and the STORE STATE, for a reader who holds
-#: an earlier report of the same split.
-#:
-#: The previous report of this split is PRESERVED, in
 #: ``data/eval-reports/v1-test-OLD-INSTRUMENT-AND-STORE.md`` and
 #: ``data/eval-reports/v1-dev-OLD-INSTRUMENT-AND-STORE.md``. It is
-#: preserved because it is a measurement that was actually taken, and
-#: because its run's per-question rows live in a gitignored store that will
-#: It is NOT a BASELINE: the two reports do not measure the
-#: same thing, for TWO INDEPENDENT reasons, and NEITHER of them is a change
-#: to the arm's ranking code. Measured, the retrieval layer's tree is
-#: BYTE-IDENTICAL across the two runs: the run that produced the earlier
-#: report and the run that produced this one have the SAME git tree object
-#: for apps/api/retrieval, and the earlier report's run was measured at the
 #: tree whose ROOT tree object is 4d8ad7e6. That is the whole of the
-#: ranking code: nothing in it changed between the two runs.
-#:
 #: (1) **THE INSTRUMENT CHANGED.** The retrieval metric is now computed
-#:     over the node ids the ANSWER was produced from (the union of the
-#:     agent's per-sub-question ``search_nodes`` results); the earlier
-#:     report computed it over a separate one-off search over the whole
-#:     question - a ranking the model never saw.
-#:
 #: (2) **THE LEX LAYER CHANGED, AND THE REPOSITORY DOES NOT RECORD IT.**
 #:     The earlier report was measured with the per-document BM25 artifact
 #:     ``data/indexes/<doc-id>/bm25.json`` PRESENT, so the vectorless arm's
 #:     lex component came from that document's own rank-bm25 model. This
-#:     report was measured with it ABSENT, so the retrieval layer fell back
 #:     to FTS5, whose N and average document length are TABLE-GLOBAL across
-#:     every ingested document - ``apps/api/retrieval/scoring.py`` says so
-#:     itself ("can still drift when another document is ingested;
-#:     reproducibility holds only until the next ingest").
-#:     ``data/indexes/`` is gitignored, and the run row records NEITHER the
-#:     artifact's presence nor its absence, so a reader of the run row
-#:     alone cannot tell that the two runs were measured under different
-#:     lex layers. That is a gap in the run's RECORD, not only in this
-#:     report, and it is now tracked as an open item in ``docs/TODO.md``.
-#:
-#: The measurements below are per-cause, with everything else held fixed.
 STORE_STATE_NOTE = (
     "The previous report of this split is PRESERVED, in "
     "data/eval-reports/v1-test-OLD-INSTRUMENT-AND-STORE.md and "
@@ -837,31 +569,9 @@ STORE_STATE_NOTE = (
     "actually taken, not as a point the current system fell from."
 )
 
-#: The note about the INSTRUMENT that produced the numbers, for a reader
-#: who holds an earlier report of the same split.
-#:
-#: Two of the quantities in this report were REDEFINED, not merely
-#: re-measured, and the earlier report of this split measured the old
-#: definitions. A number whose instrument changed is not comparable with
-#: the number it replaced, so the report says so where a reader will see
-#: it, rather than letting the two reports be compared as if the
-#: instrument had been constant.
-#:
 #: 1. **The retrieval metric.** It is now computed over the node ids the
-#:    ANSWER was produced from - the union of the agent's per-sub-question
-#:    ``search_nodes`` results. The earlier report computed it over a
-#:    separate, one-off search over the whole question, a ranking the model
-#:    never saw. The two measure different retrievals, so the earlier
 #:    report's Recall@K and MRR@10 are NOT comparable with this report's.
 #: 2. **``latency_ms``.** It is now the sum of the agent's own
-#:    ``search_nodes`` calls for the question. The earlier report's figure
-#:    was a one-off whole-question probe. Same for both arms, so the two
-#:    arms are comparable with each other here, and neither is comparable
-#:    with the earlier report's figure.
-#:
-#: The other quantities were not redefined: the judge's scores, the
-#: abstention score and the token counts are measured the same way as
-#: before.
 INSTRUMENT_CHANGE_NOTE = (
     "The INSTRUMENT changed for two of the numbers in this report, so they "
     "are NOT comparable with an earlier report of the same split. (1) The "
@@ -880,9 +590,6 @@ INSTRUMENT_CHANGE_NOTE = (
 )
 
 
-#: One classified citation claim: its bucket, and the question it came
-#: from. The sentence and the node are kept so a reader of the
-#: measurement can see WHICH rows are in a bucket.
 @dataclass(frozen=True)
 class ClassifiedClaim:
     """One failing citation claim, under R9's four buckets."""
@@ -1068,12 +775,6 @@ def _arm_lines(name: str, aggregates: dict[str, Any]) -> list[str]:
         f"recall@3={_fmt(overall.get('recall@3'))} "
         f"recall@10={_fmt(overall.get('recall@10'))}"
     )
-    # WHAT the retrieval metric is measured over. The agent splits a
-    # question into sub-questions and calls search_nodes once per
-    # sub-question, so the retrieval an answer was produced from is the
-    # union of those calls' result ids. A metric computed over a separate
-    # whole-question search would describe a retrieval that never
-    # happened, so the report says which one it is.
     lines.append(
         "    retrieval measured over: the node ids the ANSWER was produced "
         "from (the union of the agent's per-sub-question search_nodes "
@@ -1093,9 +794,6 @@ def _arm_lines(name: str, aggregates: dict[str, Any]) -> list[str]:
         f"citation_accuracy={_fmt(generation.get('citation_accuracy'))} "
         f"abstention={_fmt(generation.get('abstention_score'))}"
     )
-    # The abstention score is a COUNT of the unanswerable questions the arm
-    # refused, divided by the number of unanswerable questions. Printing
-    # the numerator and the denominator beside the ratio stops a reader
     # from reading the ratio as a constant of the arm: 0.143 out of 7 is
     # one refusal, and 1.000 out of 1 is one refusal.
     n_unanswerable = generation.get("n_unanswerable")
@@ -1108,12 +806,6 @@ def _arm_lines(name: str, aggregates: dict[str, Any]) -> list[str]:
                 f"questions refused (a MEASURED COUNT, not a constant of the arm; "
                 f"see the note below)"
             )
-    # The number of claims the judge actually scored, next to the
-    # faithfulness it is a mean over. Faithfulness without n_judged is a
-    # mean over an unstated number of observations, and the two differ
-    # here: the judge does not score a refusal (it has no factual claim to
-    # check), so n_judged is smaller than the row count and a reader
-    # cannot recover it from the numbers above.
     lines.append(
         f"    judge: n_judged={generation.get('n_judged', 0)} claims "
         f"(the faithfulness above is the mean over these; a refusal carries "
@@ -1200,17 +892,7 @@ def _category_lines(aggregates: dict[str, Any]) -> list[str]:
     return lines
 
 
-#: The surface each arm scores, used when the arm's own description does
-#: not name one. The arm's ``describe()`` payload is the FIRST source,
-#: because a fact about an arm belongs to the arm; this is the fallback
-#: so the report is never silent about the surface.
-#:
-#: The strings are deliberately about WHAT is scored, not about how well:
 #: "per-document BM25 over the leaf bodies plus the section intros, with
-#: the query's identifier tokens stripped" and "one dense embedding per
-#: node over title plus body, cosine similarity over the whole corpus" are
-#: descriptions of the two surfaces, and the reader can see from them that
-#: the surfaces are not the same.
 DEFAULT_SURFACE: dict[str, str] = {
     "vectorless": (
         "per-document BM25 over the leaf bodies plus the section intros, with "
@@ -1340,15 +1022,6 @@ def render_report(
     lines.append("")
     lines.append("THE RUN")
     lines.append(f"  n questions          : {n_questions}")
-    # The rendered split's OWN effective sample size. It is NOT read from
-    # ``dataset_overlap``: that dict describes the PAIR of splits, and its
-    # per-split fields hold one split's count each, so reading the
-    # test-named field on a dev report prints the TEST split's count in the
-    # dev split's header - a wrong number under a correct-looking name.
-    # The caller that loaded the split being rendered passes its own count
-    # (``dataset_module.effective_n``), so the header and the SHARE note
-    # below cannot be mixed up: the header describes THIS split, the note
-    # describes the pair.
     if n_distinct_golds:
         lines.append(
             f"  n distinct golds     : {n_distinct_golds} (the effective sample "
@@ -1364,11 +1037,6 @@ def render_report(
     )
     lines.append(f"  judge prompt version : {config_body.get('judge_prompt_version')}")
     lines.append(f"  code version         : {config_body.get('code_version')}")
-    # The numbers below describe the harness AS IT STOOD at that code
-    # version, and a report that does not say so is a report a reader
-    # could mistake for a measurement of the current tree. The run's
-    # metrics were computed by the code the run names, and a later change
-    # to the harness does not retroactively change them.
     lines.append(
         f"  harness as of        : the code version above ({config_body.get('code_version')}); "
         f"the numbers below are what THAT harness measured, and a later "
@@ -1383,13 +1051,7 @@ def render_report(
     lines.append(f"  stoplist version     : {config_body.get('stoplist_version')}")
     lines.append(f"  K values             : {config.get('k')}")
     lines.append(f"  arms                 : {list(aggregates.get('arms', {}).keys())}")
-    # The INSTRUMENT and the LEX PATH, named in the run's identity block.
-    # A report is only comparable with another report when these two are
-    # the same, and neither is visible from the run's row, so the report
-    # states them itself. The instrument is fixed by the harness; the lex
-    # path is a property of the WORKING TREE (whether the per-document
     # BM25 artifact is present), so it is named as the path the scores
-    # were actually produced on.
     lines.append(
         "  retrieval instrument : the node ids the ANSWER was produced from "
         "(the union of the agent's per-sub-question search_nodes results) "
@@ -1417,14 +1079,9 @@ def render_report(
             f"dense={dense_arm_description.get('dense')}, "
             f"identifier_precedence={dense_arm_description.get('identifier_precedence')}"
         )
-    # The SCOPE of each arm: how many nodes it ranks, and over what
-    # surface. Without these two facts a reader cannot tell whether the
-    # two arms ranked the same candidate set, and on this corpus they do
     # NOT: the vectorless arm's BM25 corpus is the leaf bodies plus the
     # section intros (2,392 of the Civil Code's 2,579 nodes), while the
     # dense arm embeds every node (2,579). The two arms also score
-    # DIFFERENT surfaces over those nodes, so a per-category difference
-    # is not a per-category difference in ranking method alone.
     lines.extend(_arm_scope_lines(vectorless_arm_description, dense_arm_description))
     lines.append("")
     lines.append("THE ARMS ARE NOT LIKE-FOR-LIKE (read before the numbers)")
@@ -1448,12 +1105,7 @@ def render_report(
     if spot_check is not None:
         lines.append("THE JUDGE SPOT CHECK (evaluation.md §4)")
         if spot_check.get("performed"):
-            # The METHOD is printed BY NAME, on the line above the number
             # it qualifies. A reader who sees only "disagreement: 0.017"
-            # would reasonably assume a human re-scored the sample and
-            # validated the judge; the harness's default is a mechanical
-            # re-judge, and the report must not let the reader assume
-            # otherwise.
             method = str(spot_check.get("method") or "unnamed")
             lines.append(f"  method: {method}")
             lines.append(
@@ -1482,8 +1134,6 @@ def render_report(
     if verification_by_arm:
         # The v2 verification only reaches a reader here. The layer has
         # computed these numbers since PR #88; nothing printed them, so a
-        # reader of an earlier report could not tell that evaluation
-        # QUALITY was measured at all.
         lines.append("THE V2 VERIFICATION (evaluation.md §4, verification-v2)")
         for name in sorted(verification_by_arm):
             record = verification_by_arm[name]
@@ -1507,11 +1157,6 @@ def render_report(
     if dataset_overlap is not None:
         shared = dataset_overlap.get("n_shared_gold_nodes", 0)
         if shared:
-            # This note is about the PAIR of splits, and the pair is the
-            # same fact in both reports, so the text is the same in both
-            # and every number in it is labelled with the split it
-            # describes: a share of the test split's golds is not a share
-            # of the dev split's, and on the dev report both are printed.
             notes.append(
                 "The dev and test splits SHARE "
                 f"{shared} gold provision(s): "
