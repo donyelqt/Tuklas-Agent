@@ -32,39 +32,14 @@ from typing import Any
 
 _LOG = logging.getLogger(__name__)
 
-#: The embedding model id (ADR-002, "Arm B embedding model").
 EMBEDDING_MODEL = "BAAI/bge-small-en-v1.5"
 
-#: The pinned Hugging Face revision of that model (ADR-002). fastembed
-#: resolves a revision through its ``revision`` argument; pinning it is
-#: what makes the arm reproducible rather than merely repeatable.
 EMBEDDING_REVISION = "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"
 
-#: The dimension of the model's output. Recorded in the run config so a
-#: run can name the geometry of its vectors.
 EMBEDDING_DIM = 384
 
-#: The batch size the embedder uses. It is NOT fastembed's default of 256.
-#:
-#: Measured on the Civil Code corpus (2,579 nodes) with ONNX Runtime on
-#: CPU: at the default batch size the session tries to allocate a ~2.9 GB
-#: attention buffer and dies with
-#: ``BFCArena::AllocateRawInternal Failed to allocate memory for
-#: requested buffer of size 2938318848``. The corpus's own texts are not
-#: the problem - the mean node text is 292 characters and the longest is
-#: 2,870 - so the allocation is the BATCH, not the input.
-#:
-#: At 32 the whole corpus embeds in about 6 seconds and the allocation
-#: fits comfortably. The value is recorded in the run config, because a
-#: different batch size does not change the vectors (BGE truncates its
-#: input at 512 tokens either way) but it does change whether the arm
-#: completes at all, and an arm that dies is not a measurement.
 EMBED_BATCH_SIZE = 32
 
-#: The dense arm is DENSE. This constant is the arm's self-description, it
-#: is recorded in every run's config, and the report prints it. A baseline
-#: that silently stopped being dense would otherwise be reported as a
-#: dense result.
 ARM_DENSE = True
 
 
