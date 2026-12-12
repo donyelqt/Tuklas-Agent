@@ -11,29 +11,8 @@ const LABEL =
 const FOCUS =
   "focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2";
 
-/**
- * Copies of the logo group in the scrolling track.
- *
- * The runtimes list is three 24px marks at 32px spacing with a 32px trailing
- * pad: 3 x 24 + 2 x 32 + 32 = 168px. The models list adds a 1px seam rule and
- * 32px of padding, then four marks: 1 + 32 + 4 x 24 + 3 x 32 + 32 = 225px.
- * One group is therefore 393px.
- *
- * Seven copies give a 2751px track, wider than the 2560px display this page
- * is built to survive, so the animation steps exactly one group width
- * (`-100% / 7`) and the seam is never inside the viewport at that width.
- */
 const GROUPS = 7;
 
-/**
- * Runtimes first, then the models they serve, with a rule between them.
- *
- * The two kinds are not interchangeable. A mark in the first run is a runtime
- * the product targets directly; a mark in the second is an example of
- * something a runtime can serve. Read as one undifferentiated run of seven
- * logos they blur together, so they are separate sibling lists and the seam
- * between them is a drawn line, not spacing that happens to fall there.
- */
 const MARK_GROUPS = [
   { key: "runtimes", items: backends.backends },
   { key: "models", items: backends.models },
@@ -41,21 +20,6 @@ const MARK_GROUPS = [
 
 const ALL_MARKS = [...backends.backends, ...backends.models];
 
-/**
- * The one marquee on the page.
- *
- * Accessibility decisions that are load-bearing here:
- *
- * - The scrolling track is `aria-hidden` and a visually hidden list carries the
- *   backend names once. The names are the content; hiding them from assistive
- *   technology and exposing only the strip label left a screen reader with a
- *   sentence and no list.
- * - There is a real pause control. `focus-within` could never fire on this
- *   track, because it contained no focusable element, so the previous pause
- *   behaviour was reachable by pointer only and failed WCAG 2.2.2.
- * - Under reduced motion the track stops and collapses to one centred group,
- *   because a static strip showing twenty-four repeated logos is noise.
- */
 export function BackendMarquee(): React.JSX.Element {
   const [paused, setPaused] = useState(false);
 
