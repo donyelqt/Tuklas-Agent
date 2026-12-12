@@ -103,7 +103,6 @@ def _result_ids(result: Any) -> list[str]:
 
 
 def _logged(tool_name: str) -> Callable[[Callable[_P, _R]], Callable[_P, _R]]:
-    """Decorator emitting the binding ``(tool, args, latency_ms, result_ids)`` log."""
 
     def decorate(fn: Callable[_P, _R]) -> Callable[_P, _R]:
         signature = inspect.signature(fn)
@@ -155,7 +154,6 @@ def _logged(tool_name: str) -> Callable[[Callable[_P, _R]], Callable[_P, _R]]:
 
 
 def _node_row_to_dict(row: Any, *, text_limit: int | None = None) -> dict[str, Any]:
-    """One nodes row as a dict; optional text truncation."""
     text = str(row["text"])
     if text_limit is not None and len(text) > text_limit:
         text = text[:text_limit]
@@ -184,7 +182,6 @@ def _fetch_node(conn: sqlite3.Connection, node_id: str) -> Any:
 
 
 def _hierarchy_path(conn: sqlite3.Connection, node: Any) -> list[str]:
-    """Ancestor titles root-first, excluding the node itself."""
     titles: list[str] = []
     current: str | None = str(node["parent_id"])
     while current is not None:
@@ -258,7 +255,6 @@ def list_children(
 
 @_logged("get_parent")
 def get_parent(node_id: str, db_path: str = DB_PATH) -> dict[str, Any] | None:
-    """The node's parent summary, or None at the document root."""
     with db.connect(db_path) as conn:
         node = _fetch_node(conn, node_id)
         if node["parent_id"] is None:
@@ -347,7 +343,6 @@ def expand_context(
 
 @_logged("follow_reference")
 def follow_reference(reference_id: str, db_path: str = DB_PATH) -> dict[str, Any]:
-    """Resolve one references_ edge; NULL target -> 'unresolved', never invented."""
     with db.connect(db_path) as conn:
         edge = conn.execute(
             "SELECT source_node_id, target_node_id, reference_text"
