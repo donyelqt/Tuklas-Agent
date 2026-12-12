@@ -89,7 +89,6 @@ def fold(token: str) -> str:
 
 
 def tokens_of(text: str) -> set[str]:
-    """The folded token set of a text."""
     return {fold(token) for token in _TOKEN_RE.findall(text.lower())}
 
 
@@ -890,14 +889,6 @@ def ingest_corpus(db_path: str) -> str:
 
 
 def corpus_vocabulary(db_path: str, document_id: str) -> set[str]:
-    """The folded token vocabulary of ONE document.
-
-    The vocabulary is the DOCUMENT's, not the whole store's: retrieval
-    scores a document's nodes against the query, so a word that occurs
-    only in a different document cannot be matched by a run over this one.
-    The dataset's questions all name the Civil Code, and that is the
-    document this check is about.
-    """
     vocabulary: set[str] = set()
     with sqlite3.connect(db_path) as conn:
         conn.row_factory = sqlite3.Row
@@ -910,17 +901,6 @@ def corpus_vocabulary(db_path: str, document_id: str) -> set[str]:
 
 
 def _secondary_vocabulary(db_path: str) -> set[str]:
-    """The vocabulary of every OTHER ingested document.
-
-    The dataset's questions name the Civil Code. A run over it cannot
-    match a word that occurs only in another document — but the check is
-    deliberately stricter than the run needs, so a row cannot become
-    answerable if the dataset is ever pointed elsewhere.
-
-    The exclusion is by SLUG rather than by the primary's document id,
-    because the id is derived from the file's hash and the primary's id
-    in a freshly built temporary store is not something to hard-code.
-    """
     vocabulary: set[str] = set()
     conn = sqlite3.connect(db_path)
     try:
@@ -1074,7 +1054,6 @@ def _assign_ids(rows: list[dict[str, Any]], start: int) -> list[dict[str, Any]]:
 def build_split(
     pool: list[dict[str, Any]], *, seed: int = SPLIT_SEED
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """The dev and test row lists, with their ids assigned."""
     dev_rows, test_rows = _stratified_split(pool, seed=seed)
     dev = _assign_ids(dev_rows, 1)
     test = _assign_ids(test_rows, len(dev) + 1)
@@ -1107,19 +1086,6 @@ def check_golds(
 def check_unanswerable(
     rows: list[dict[str, Any]], vocabulary: set[str], extra_vocabulary: set[str] | None = None
 ) -> list[str]:
-    """The unanswerable rows whose content tokens ARE in the corpus.
-
-    Each problem names the token, so the row can be rewritten against a
-    word the corpus genuinely does not contain.
-
-    ``extra_vocabulary`` is the vocabulary of the OTHER ingested
-    documents. The dataset's questions name the Civil Code, and a run
-    over that document cannot match a word that occurs only in another
-    one — but the check is deliberately stricter than the run needs, so
-    that a row cannot become answerable if the dataset is ever pointed at
-    a different document. A stricter check is free; a weaker one is a
-    dataset that breaks silently.
-    """
     problems: list[str] = []
     for row in rows:
         if row.get("answerable", True):
@@ -1140,7 +1106,6 @@ def check_unanswerable(
 
 
 def check_categories(rows: list[dict[str, Any]], label: str, minimum: int) -> list[str]:
-    """The categories that do not have enough rows."""
     counts = Counter(row["category"] for row in rows)
     problems: list[str] = []
     for category in CATEGORIES:
@@ -1153,7 +1118,6 @@ def check_categories(rows: list[dict[str, Any]], label: str, minimum: int) -> li
 
 
 def check_overlap(dev: list[dict[str, Any]], test: list[dict[str, Any]]) -> list[str]:
-    """The questions that appear in both splits."""
     dev_ids = {row["id"] for row in dev}
     test_ids = {row["id"] for row in test}
     problems = []
@@ -1191,7 +1155,6 @@ def write_split(
     snapshot_id: str,
     notes: str,
 ) -> None:
-    """Write one split file, deterministically."""
     payload = {
         "name": name,
         "snapshot_id": snapshot_id,
