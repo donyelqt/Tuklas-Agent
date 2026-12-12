@@ -84,11 +84,6 @@ class DocumentTree(BaseModel):
     children: list[TreeNode]
 
 
-# ---------------------------------------------------------------------------
-# §3 Retrieval & asking
-# ---------------------------------------------------------------------------
-
-
 class SearchRequest(BaseModel):
     """Request body for `POST /v1/search` (api.md §3).
 
@@ -129,8 +124,6 @@ class SearchResponse(BaseModel):
     """200 response for `POST /v1/search` (api.md §3)."""
 
     hits: list[SearchHit]
-    #: The query id (api.md §1: ids are ``q_<uuid8>``). It names the run, so
-    #: a search and the trace row it produced can be tied together.
     trace_id: str
 
 
@@ -219,11 +212,6 @@ class NodeSource(BaseModel):
     page_start: int | None = Field(default=None, ge=1)
     page_end: int | None = Field(default=None, ge=1)
     hierarchy_path: list[str]
-
-
-# ---------------------------------------------------------------------------
-# §4 Evaluation (typed)
-# ---------------------------------------------------------------------------
 
 
 class EvalArmGeneration(BaseModel):
