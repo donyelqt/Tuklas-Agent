@@ -32,7 +32,6 @@ from apps.api.retrieval.api import (
     search_nodes,
 )
 
-#: retrieval.md sec 5: a node shorter than this cannot contribute evidence.
 EVIDENCE_MIN_TEXT_CHARS = 50
 
 
@@ -157,7 +156,6 @@ def _record(
     state["tool_results"].append(tool_result)
     state["trace"].append(entry)
     if not relevant:
-        # Irrelevant branch: zero evidence nodes, logged with its branch id.
         state["visited_branches"].append(
             {
                 "branch_id": branch_id,
@@ -206,38 +204,13 @@ def agent_search_nodes(state: AgentState, args: dict[str, Any]) -> AgentState:
     latency = (time.perf_counter() - start) * 1000.0
     matched = [hit for hit in hits if _hit_matched(hit)]
     hit_ids = [str(hit.node_id) for hit in matched]
-    # Only the MATCHED hits feed select_evidence. The hits of an irrelevant
-    # branch (a query that matched nothing) are the document's top-k nodes at
-    # score 0.0; feeding them downstream would let an irrelevant branch
-    # contribute evidence nodes, and select_evidence dedups by node_id keeping
-    # the FIRST occurrence - so a score-0 copy could shadow the same node's
-    # genuinely-scored copy from a later, relevant search.
-    # The hits are recorded PER SUB-QUESTION. A hit's lex score is relative
-    # to the query that retrieved it, so pooling hits from different
-    # sub-questions would let one sub-question's nodes satisfy another
-    # sub-question's gate check (a node retrieved for A carries lex > 0
-    # relative to A, and the supporter rule accepts lex > 0 for ANY
-    # sub-question).
-    # The mapping is read, mutated and written back: the state channel hands
-    # out the mapping by value, so mutating it in place would be lost.
     by_question = dict(state.get("_hits_by_question", {}))
     by_question.setdefault(query, []).extend(matched)
     state["_hits_by_question"] = by_question
     state["_hits"] = list(state.get("_hits", [])) + list(matched)
     state["_searched"] = list(state.get("_searched", [])) + [query]
-    # The lex path the retrieval layer ACTUALLY took for this call, read
-    # off the hits the layer returned (scoring.py reports the decision;
-    # the trace only carries it). Every hit of one call carries the same
-    # info, so the first hit's is the call's. Recorded on the tool trace
-    # so the run row's lex-path fact describes the calls that produced
-    # the ranking, not a re-derivation by the caller.
     lex_paths = [getattr(hit, "lex_path", None) for hit in hits]
     lex_path = next((info for info in lex_paths if info is not None), None)
-    # retrieval.md sec 6: the fallback flag is computed by score_nodes and
-    # carried on every ScoredNode; the Day-3 trace reads it from retrieval
-    # rather than recomputing it. A flat-fallback document (parse_confidence
-    # < 0.5) is answered from a page-only tree with ident/title/hier = 0, and
-    # the trace must say so.
     fallback = any(bool(getattr(hit, "fallback", False)) for hit in hits)
     _record(
         state,
@@ -385,10 +358,6 @@ def agent_follow_reference(state: AgentState, args: dict[str, Any]) -> AgentStat
     try:
         followed = follow_reference(reference_id=reference_id, **_db_kwarg(state))
     except errors.ApiError as err:
-        # A failed reference lookup is a DEAD BRANCH, not an abort: the other
-        # six wrappers record it as irrelevant and move on, and the agent must
-        # do the same. retrieval.md sec 7: an unresolved edge is typed, never
-        # invented - and the same holds for a lookup that fails.
         _record(
             state,
             "follow_reference",
@@ -452,8 +421,6 @@ def agent_get_source(state: AgentState, args: dict[str, Any]) -> AgentState:
     return state
 
 
-#: The 7 tools, and nothing else. The graph may only reach the tree through
-#: this table.
 TOOL_TABLE: dict[str, Any] = {
     "search_nodes": agent_search_nodes,
     "inspect_node": agent_inspect_node,
