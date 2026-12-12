@@ -88,12 +88,6 @@ def _sentences(text: str) -> list[str]:
 
 
 def _is_a_question(sentence: str) -> bool:
-    """True when the sentence only restates the question.
-
-    "What causes extinguish obligations by payment?" is a heading the model
-    wrote; it asserts nothing about the evidence, so it is not an unmarked
-    claim.
-    """
     stripped = sentence.strip()
     return stripped.endswith("?") or stripped.lower().startswith(
         ("what ", "how ", "who ", "when ", "where ", "which ", "why ")
@@ -101,7 +95,6 @@ def _is_a_question(sentence: str) -> bool:
 
 
 def _content_words(sentence: str) -> list[str]:
-    """The words in a sentence that assert something."""
     from apps.api.retrieval.scoring import tokenize_for_bm25
 
     return [
@@ -112,12 +105,6 @@ def _content_words(sentence: str) -> list[str]:
 
 
 def _stem(word: str) -> str:
-    """A crude stem, so a plural form matches its singular.
-
-    The claim "in the performance of his duties" and the statute's "in the
-    performance of his duty" are the same words; without this, the check
-    reports a defect that is not one.
-    """
     for suffix in ("ies", "es", "s"):
         if word.endswith(suffix) and len(word) - len(suffix) >= 4:
             return word[: -len(suffix)] + ("y" if suffix == "ies" else "")
@@ -127,7 +114,6 @@ def _stem(word: str) -> str:
 def _measure(
     question: str, db_path: str, doc_id: str
 ) -> dict[str, Any]:
-    """Measure one question through the full stack."""
     from apps.api.agent.ask import run_ask
     from apps.api.generation.blocklist import find_advice
     from apps.api.retrieval.scoring import tokenize_for_bm25
