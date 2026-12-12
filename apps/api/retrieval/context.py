@@ -34,7 +34,6 @@ def _item_id(item: Any) -> str:
 
 
 def _item_text(item: Any) -> str:
-    """Emitted text for one item: body text if present, else the snippet."""
     for key in ("text", "snippet"):
         value = _item_field(item, key)
         if isinstance(value, str) and value:
@@ -55,17 +54,10 @@ def _item_position(item: Any) -> int:
 
 
 def _is_item(obj: Any) -> bool:
-    """A usable evidence item: a dict carrying node_id."""
     return isinstance(obj, dict) and "node_id" in obj
 
 
 def _gate_node_ids(evidence: dict[str, Any]) -> set[str]:
-    """Every node id the gate protects.
-
-    Accepts the select_evidence gate shape ``{sub_question: [node_ids...]}``
-    (values are node-id collections) plus the defensive ``{'node_ids': [...]}``
-    payload; scalar gate metadata keys are ignored.
-    """
     gate = evidence.get("gate") or {}
     ids: set[str] = set()
     if isinstance(gate, dict):
@@ -80,18 +72,10 @@ def _gate_node_ids(evidence: dict[str, Any]) -> set[str]:
 
 
 def _is_identified(item: Any) -> bool:
-    """True when the item is the node the query identified.
-
-    The flag travels from the retrieval ranking (scoring.ScoredNode) through
-    the evidence set. It is a fact about the query, not a score, so it does
-    not change any part's score - it only decides which part is emitted
-    FIRST, so the provision the user named is the one the model reads first.
-    """
     return bool(_item_field(item, "identified", False))
 
 
 def _sort_key(item: Any) -> tuple[int, float, int, int, str]:
-    """identified first; then score desc; ties: shallower depth, position, id."""
     return (
         0 if _is_identified(item) else 1,
         -_item_score(item),
@@ -102,7 +86,6 @@ def _sort_key(item: Any) -> tuple[int, float, int, int, str]:
 
 
 def _evict_key(item: Any) -> tuple[float, int, int, str]:
-    """Eviction order: lowest score first; ties deepest, latest, then id."""
     return (_item_score(item), -_item_depth(item), -_item_position(item), _item_id(item))
 
 
@@ -127,18 +110,12 @@ def _protected_ids(evidence: dict[str, Any], items: list[Any]) -> set[str]:
 
 
 def _part(item: Any, text: str) -> dict[str, Any]:
-    """One PromptContext part: exactly the three contract keys."""
     return {"node_id": _item_id(item), "text": text, "score": _item_score(item)}
 
 
 def build_context(
     evidence: dict[str, Any], budget_chars: int = DEFAULT_BUDGET_CHARS
 ) -> dict[str, Any]:
-    """Assemble the PromptContext payload from a select_evidence result.
-
-    Returns ``{'parts': [{'node_id','text','score'}...], 'total_chars': int,
-    'context_truncated': bool}`` with ``total_chars <= budget_chars``.
-    """
     if budget_chars < 0:
         raise ValueError(f"budget_chars must be >= 0, got {budget_chars}")
 
