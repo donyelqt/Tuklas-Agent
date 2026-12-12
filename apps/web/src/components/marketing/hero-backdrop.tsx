@@ -6,39 +6,26 @@ import { motion, useAnimationFrame, useReducedMotion } from "motion/react";
 
 import { DotWave } from "@/components/marketing/dot-wave";
 
-/** CSS px between grid centres. Matches `DotWave`, so the two layers align dot for dot. */
 const SPACING = 9;
 
-/** Backing store scale. Capped at 2, exactly as `DotWave` does it. */
 const MAX_DPR = 2;
 
-/**
- * Half-width of the crest band in normalised units. `DotWave` uses 0.34 and
- * paints everything inside it; this layer uses a fraction of that, which is
- * what holds it to roughly 140 dots instead of the full 2000.
- */
 const BAND_HALF_WIDTH = 0.1;
 
-/** Fallbacks, used only when the theme custom properties are missing. Same pair `DotWave` inherits. */
 const FALLBACK_ACCENT = "#f84fcc";
 const FALLBACK_ACCENT_2 = "#00dbe4";
 
-/** Colour zone boundaries along `band`, matching `DotWave` so both layers speak one language. */
 const ZONE_CYAN = 0.4;
 const ZONE_MAGENTA = 0.72;
 
-/** Wall-clock floor between crest redraws, about 41.7ms. */
 const CREST_FRAME_MS = 1000 / 24;
 
-/** Seconds for one full breathe cycle of the crest offset. */
 const BREATHE_PERIOD_S = 9;
 
-/** Seconds for one pass of the travelling brightness wave along the crest. */
 const SHIMMER_PERIOD_S = 5;
 
 type Rgb = readonly [number, number, number];
 
-/** Parses a colour the canvas understands into RGB. Anything else is absent, so the caller falls back. */
 function parseColor(value: string): Rgb | null {
   const hex = /^#([0-9a-f]{6})$/i.exec(value.trim());
   if (hex) {
