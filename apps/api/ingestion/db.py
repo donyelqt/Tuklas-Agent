@@ -85,22 +85,7 @@ CREATE TABLE IF NOT EXISTS evaluation_runs (
 );
 """
 
-#: The eval columns the DDL above does not carry, added after the fact.
-#:
-#: architecture.md §8's DDL is frozen, and the two eval tables it declares
-#: are the ones the eval runner writes. But evaluation.md §6 requires the
-#: ``retrieval_runs`` row to carry the JOIN KEYS ``(evaluation_id,
-#: question_id, arm)`` plus the node ids, the weights snapshot and the
-#: latency, and the frozen DDL has no column for any of the three join
-#: keys. The DDL is not rewritten: the columns are added here, and the
-#: migration is idempotent, so a store created by the frozen DDL and a
-#: store created by the current code end up with the same shape.
-#:
-#: The pattern is the one ``apps/api/retrieval/index.py`` already uses for
-#: the ``ident_index.level`` column: CREATE IF NOT EXISTS, then ADD COLUMN
-#: when the column is missing.
 EVAL_COLUMN_MIGRATIONS: tuple[tuple[str, str, str], ...] = (
-    # (table, column, DDL)
     (
         "evaluation_runs",
         "config_id",
@@ -161,12 +146,6 @@ EVAL_COLUMN_MIGRATIONS: tuple[tuple[str, str, str], ...] = (
         "k",
         "k TEXT",
     ),
-    # The run's measurement provenance (docs/TODO.md, the OPEN GAP item):
-    # which retrieval INSTRUMENT produced the metric, and which LEX PATH
-    # produced the vectorless arm's lex scores. Both are NULL on rows
-    # recorded before the columns existed - a NULL is the fact "not
-    # recorded", and it is never back-filled from what we now believe the
-    # run used. Rows recorded after the change carry both.
     (
         "evaluation_runs",
         "retrieval_instrument",
@@ -177,9 +156,6 @@ EVAL_COLUMN_MIGRATIONS: tuple[tuple[str, str, str], ...] = (
         "lex_paths",
         "lex_paths TEXT",
     ),
-    # The per-question, per-arm row. The join keys come first; the rest is
-    # what the GET endpoint's QuestionRow needs, so the endpoint is a
-    # join and not a second computation.
     (
         "retrieval_runs",
         "evaluation_id",

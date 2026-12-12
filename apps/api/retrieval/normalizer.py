@@ -12,14 +12,6 @@ from __future__ import annotations
 
 import re
 
-#: Word pattern → canonical word, longest alternatives first so "articles" is
-#: consumed before the bare "art" prefix could win.
-#:
-#: "subsection" maps to "sec" because that is how the parser TYPES it: the
-#: Civil Code prints "SUBSECTION 1. Wills in General", and the heading
-#: matcher reads that as a SECTION node (its "subchapter" family expects a
-#: roman numeral). A node typed `section` must own a "sec" label, or the
-#: 28 subsections in the Civil Code would own nothing.
 _CANON: tuple[tuple[str, str], ...] = (
     (r"articles?", "art"),
     (r"arts?", "art"),
@@ -35,10 +27,8 @@ _CANON: tuple[tuple[str, str], ...] = (
     (r"books?", "book"),
 )
 
-#: One alternation of all canonicalizable label words.
 _CANON_ALT = "|".join(f"(?:{pat})" for pat, _ in _CANON)
 
-#: Lookup table for every word the regex above matches (e.g. "articles" -> "art").
 _CANON_MAP: dict[str, str] = {}
 for _pattern, _canon in _CANON:
     _base = _pattern.rstrip("s?") if _pattern.endswith("s?") else _pattern
@@ -47,8 +37,6 @@ for _pattern, _canon in _CANON:
         _CANON_MAP[_canon] = _canon
     _CANON_MAP[_base + "s"] = _canon
 
-#: § runs become the canonical article word BEFORE punctuation stripping
-#: (retrieval.md §4: "§1318" -> "art 1318").
 _SEC_SIGN_RE = re.compile(r"§+\s*")
 _PUNCT_RE = re.compile(r"[^\w\s]")
 _WS_RE = re.compile(r"\s+")
@@ -56,32 +44,15 @@ _RANGE_SPLIT_RE = re.compile(r"\s*(?:-|–|—)\s*")
 _DIGIT_RE = re.compile(r"^\d+$")
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
 
-#: Printed labels may carry a letter or parenthesized suffix ("2000a",
-#: "2000(a)"). Collapse "(a)" onto the digits so both spellings canonicalize
-#: identically instead of silently conflating with bare "2000".
 _PAREN_SUFFIX_RE = re.compile(r"(?<=\d)\s*\(\s*([a-z0-9]+)\s*\)", re.IGNORECASE)
 
-#: A printed number: digits, optional letter suffix, optional parenthesized
-#: suffix, optional numeric range tail.
 _NUMBER_PATTERN = r"[0-9]+[a-z]?(?:\s*\(\s*[a-z0-9]+\s*\))?(?:\s*[-–—]\s*[0-9]+[a-z]?)?"
 
-#: Canonical label spans in RAW text: word form + number (or a roman numeral).
-#: Used by scoring/index to pull "art 1318" out of "Article 1318. Fraud"
-#: without losing the range dash.
 _LABEL_SPAN_RE = re.compile(
     rf"\b(?:{_CANON_ALT})\b\s*\.?\s*({_NUMBER_PATTERN}|[ivxlcdm]+)",
     re.IGNORECASE,
 )
 
-#: A COORDINATED list of numbers after a plural label word: "articles 1318,
-#: 2124 and 26". The label span above captures only the FIRST number, so
-#: without this the second and third provisions were invisible to the
-#: identifier channel - and the planner then split the question so that each
-#: part carried a bare number, which is not a label at all.
-#:
-#: The list is bounded: only numbers separated by a comma, "and", "or", or
-#: "to" may join, and at most _MAX_COORDINATED of them. A bare number that
-#: starts the list is the span's own number and is not repeated here.
 _COORDINATED_RE = re.compile(
     r"\s*(?:,|and|or|to|&)?\s*"
     r"(?:\d+[a-z]?(?:\([a-z0-9]+\))?|[ivxlcdm]+)"
@@ -90,31 +61,19 @@ _COORDINATED_RE = re.compile(
     re.IGNORECASE,
 )
 
-#: The separator words, so a number extractor can skip them. Without this
-#: the roman-numeral alternative matched the "d" inside "and", producing a
-#: label "art d".
 _COORDINATED_SEPARATORS = frozenset({"and", "or", "to"})
 
-#: A number in a coordinated list: digits with an optional suffix, or a
-#: roman numeral. The roman form must be a REAL numeral, not the tail of an
-#: English word.
 _COORDINATED_NUMBER_RE = re.compile(
     r"\d+[a-z]?(?:\([a-z0-9]+\))?|^[ivxlcdm]+$",
     re.IGNORECASE,
 )
 
-#: Ceiling on how many numbers one label word may coordinate. A list longer
-#: than this is prose, not a citation.
 _MAX_COORDINATED = 8
 
-#: §-only labels: "§1318", "§§ 1318-1320".
 _SEC_SIGN_LABEL_RE = re.compile(rf"§+\s*({_NUMBER_PATTERN})")
 
-#: Canonical words that rank at the 0.5 (container) level in the ident component.
 _CONTAINER_WORDS: frozenset[str] = frozenset({"ch", "subch", "title", "book"})
 
-#: Canonical word a bare section sign becomes in the label-form string. This
-#: form is display/dedup only; extract_labels emits BOTH families below.
 _SECTION_SIGN_WORD = "art"
 
 
@@ -182,14 +141,10 @@ def _coordinated_numbers(s: str, after: int) -> list[str]:
         if lowered in _COORDINATED_SEPARATORS or lowered == "&":
             continue
         if not _COORDINATED_NUMBER_RE.match(lowered):
-            # A word that is not a number ends the list.
             break
         out.append(_canon_number(lowered))
         if len(out) >= _MAX_COORDINATED:
             break
-    # The match starts AFTER the span's own number, so every number in it is
-    # an ADDITIONAL one. (The span's number was captured by the label span
-    # itself, and the list resumes with a separator.)
     return out
 
 
@@ -209,18 +164,12 @@ def _label_spans(s: str) -> list[tuple[str, float, int]]:
         found.append((f"{canon} {number}", level, m.start()))
         for piece in expand_range(number):
             found.append((f"{canon} {piece}", level, m.start()))
-        # A coordinated list: "articles 1318, 2124 and 26" names three
-        # provisions, and only the first was captured by the span above.
-        # Each further number in the list is a label of the same family.
         for other in _coordinated_numbers(s, m.end()):
             found.append((f"{canon} {other}", level, m.start()))
             for piece in expand_range(other):
                 found.append((f"{canon} {piece}", level, m.start()))
     for m in _SEC_SIGN_LABEL_RE.finditer(s):
         number = _canon_number(m.group(1))
-        # A bare § sign bridges to BOTH section label families (retrieval.md
-        # §4): §-printed and word-printed provisions ("§ 101" vs
-        # "Section 101") must resolve to the same ident component.
         for word in ("art", "sec"):
             found.append((f"{word} {number}", 1.0, m.start()))
             for piece in expand_range(number):
@@ -267,14 +216,6 @@ def label_tokens(s: str) -> set[str]:
     return consumed
 
 
-# ---------------------------------------------------------------------------
-# Own identity (retrieval.md §4, identity tier)
-# ---------------------------------------------------------------------------
-
-#: The canonical label family each node TYPE may own. The node type is the
-#: arbiter: only a node of the matching type may own the label, so an
-#: "article" node cannot own "ch 2" and a "chapter" node cannot own
-#: "art 1318".
 _TYPE_OWNS: dict[str, frozenset[str]] = {
     "article": frozenset({"art"}),
     "section": frozenset({"sec"}),
@@ -322,16 +263,10 @@ def own_identity(node_type: str, title: str) -> tuple[str, float] | None:
     lead = len(title) - len(stripped)
     for label, level, start in _label_spans(title):
         if start != lead:
-            # Only the FIRST label in the title can be the node's own.
             break
         family = label.split(" ", 1)[0]
         if family in allowed:
             return label, level
-        # A "§ 101" heading emits BOTH families ("art 101" and "sec 101",
-        # retrieval.md §4). A section node owns the "sec" twin; the "art" one
-        # is the same provision under its other name. So when the type's
-        # family is "sec" and the span is the "art" twin of a § heading, keep
-        # looking for the "sec" twin of the SAME number.
         if family == "art" and "sec" in allowed:
             number = label.split(" ", 1)[1]
             twin = f"sec {number}"

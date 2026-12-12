@@ -35,7 +35,6 @@ from apps.api.generation.interface import (
 )
 from apps.api.generation.service import GenerationService, build_generator
 
-#: The environment variables, and their defaults.
 ENV_BACKEND = "TUKLAS_LLM_BACKEND"
 ENV_MODEL = "TUKLAS_LLM_MODEL"
 ENV_BASE_URL = "TUKLAS_LLM_BASE_URL"
