@@ -44,7 +44,6 @@ ENV_TIMEOUT = "TUKLAS_LLM_TIMEOUT"
 
 
 def _float(name: str, default: float) -> float:
-    """Read a float from the environment, falling back on a bad value."""
     raw = os.environ.get(name)
     if raw is None or not raw.strip():
         return default
@@ -55,7 +54,6 @@ def _float(name: str, default: float) -> float:
 
 
 def _int(name: str, default: int) -> int:
-    """Read an int from the environment, falling back on a bad value."""
     raw = os.environ.get(name)
     if raw is None or not raw.strip():
         return default
@@ -66,13 +64,6 @@ def _int(name: str, default: int) -> int:
 
 
 def generator_from_env() -> GenerationService:
-    """The configured generator: the real LLM behind the agent's seam.
-
-    This is what the ask surface uses by default. The model-free stub is NOT
-    the default, because the stub applies no advice oracle and no refusal
-    path: a request answered through it would bypass the safety machinery
-    the generation layer exists to provide.
-    """
     return build_generator(
         backend=os.environ.get(ENV_BACKEND, DEFAULT_BACKEND).strip() or DEFAULT_BACKEND,
         model=os.environ.get(ENV_MODEL, DEFAULT_MODEL).strip() or DEFAULT_MODEL,
