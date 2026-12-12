@@ -38,17 +38,10 @@ from dataclasses import dataclass
 
 from rapidfuzz import fuzz
 
-#: The fuzzy threshold evaluation.md §3 fixes: RapidFuzz ``token_set_ratio``
-#: >= 85 counts as a match.
 DEFAULT_FUZZY_THRESHOLD = 85
 
-#: Punctuation is stripped before the substring comparison, so "consent,"
-#: and "consent" compare equal. The set is the ASCII punctuation plus the
-#: typographic dashes and quotes the corpus and the answers actually carry.
 _PUNCTUATION_RE = re.compile(r"[^\w\s]", re.UNICODE)
 
-#: Whitespace is collapsed, so a line break inside a claim does not stop it
-#: from matching.
 _WHITESPACE_RE = re.compile(r"\s+")
 
 
@@ -113,26 +106,10 @@ def claim_fraction(
     return hits / len(claims)
 
 
-# ---------------------------------------------------------------------------
-# The mechanical citation-support check (evaluation.md §4)
-# ---------------------------------------------------------------------------
-
-#: A sentence splitter. It is the SAME rule the judge uses to segment an
-#: answer into claims (apps/api/evaluation/judge.py), because the citation
-#: check and the faithfulness check must segment the same answer the same
-#: way: a sentence the judge does not see is a sentence the citation check
-#: must not score either.
 _SENTENCE_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9(\"'])")
 
-#: A citation marker in an answer: ``[3]``, and the range form ``[1-5]``.
-#: The range is expanded to every number it names, because a range marker
-#: attaches the sentence to EVERY node in it.
 _MARKER_RE = re.compile(r"\[(\d+)(?:\s*-\s*(\d+))?\]")
 
-#: The most markers one sentence may name. A model that emits a range wider
-#: than this is treated as naming no citation rather than as naming an
-#: unbounded set: the bound keeps the check mechanical and prevents a
-#: malformed answer from turning into thousands of checks.
 MAX_MARKERS_PER_SENTENCE = 32
 
 
