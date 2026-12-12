@@ -20,13 +20,6 @@ DEFAULT_CORS_ORIGINS = (
 
 
 def _cors_origins() -> list[str]:
-    """The allowed browser origins, read from the environment.
-
-    An empty list disables the CORS middleware entirely: a deployment that
-    serves the explorer from the API's own origin needs no cross-origin
-    allowance, and an empty allowlist that still answers a preflight would be
-    a permissive default.
-    """
     raw = os.environ.get(ENV_CORS_ORIGINS, "")
     if not raw.strip():
         return list(DEFAULT_CORS_ORIGINS)
@@ -34,7 +27,6 @@ def _cors_origins() -> list[str]:
 
 
 def create_app(db_path: str | None = None) -> FastAPI:
-    """App factory; db_path None -> service.DB_PATH."""
     app = FastAPI(title="Tuklas Agent API", version="v1")
     app.state.db_path = db_path or service.DB_PATH
     app.add_middleware(
