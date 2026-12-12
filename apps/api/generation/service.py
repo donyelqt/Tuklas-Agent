@@ -41,7 +41,6 @@ from apps.api.generation.prompts import DISCLAIMER, PROMPT_VERSION, render_promp
 
 
 def _parts(context: dict[str, Any]) -> list[dict[str, Any]]:
-    """The PromptContext parts, in the Context Builder's order."""
     raw = context.get("parts", []) if isinstance(context, dict) else []
     if not isinstance(raw, list):
         return []
@@ -64,14 +63,8 @@ def _refusal() -> dict[str, Any]:
 
 
 class GenerationService:
-    """Turn a PromptContext into an answer, or into a refusal.
-
-    Constructed with the LLM interface, so the run's backend, model,
-    temperature and seed are the ones the interface actually used.
-    """
 
     def __init__(self, llm: LLMInterface) -> None:
-        """Bind the LLM interface that produces the text."""
         self.llm = llm
         self.last_chunks: list[str] = []
 
@@ -84,26 +77,6 @@ class GenerationService:
         *,
         gate_passed: bool,
     ) -> dict[str, Any]:
-        """Answer one question from the rendered context.
-
-        Returns ``{answer_markdown, citations, insufficient, tokens_source,
-        model, backend, temperature, seed}``.
-
-        - The gate failed -> the canned abstention, no citations,
-          ``insufficient`` true. No model is called: a refused question costs
-          no generation and fabricates nothing.
-        - The generated text trips the advice oracle -> the same refusal
-          shape. The generated text is discarded whole; the provider call
-          did happen, so ``tokens_source`` is "provider".
-        - Otherwise -> the model's answer, with the citations assembled from
-          the evidence.
-
-        ``tokens_source`` is None when no provider call happened (the gate
-        failed). The transport layer omits the key in that case, which is the
-        house convention for "no token count to report"
-        (apps/api/agent/ask.py). "provider" means the backend reported its
-        own counts.
-        """
         if not gate_passed:
             refusal = _refusal()
             refusal.update(self._run_record(tokens_source=None))
@@ -194,14 +167,6 @@ class GenerationService:
 
     @staticmethod
     def _token_source(result: GenerationResult) -> str | None:
-        """The label for the token counts, derived from what the backend said.
-
-        "provider" means the backend REPORTED the counts. If it reported
-        none, or only one side of them, the label is None: the transport
-        falls back to the character-count estimate and says so. A "provider"
-        label over a fabricated zero is worse than an estimate, because it
-        looks measured.
-        """
         if result.prompt_tokens is not None and result.completion_tokens is not None:
             return "provider"
         return None
