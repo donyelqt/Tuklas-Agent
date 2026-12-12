@@ -26,13 +26,10 @@ from apps.api.agent.graph import CANNED_ABSTENTION
 from apps.api.api.app import create_app
 from fastapi.testclient import TestClient
 
-#: The frozen event names (api.md §3).
 SSE_EVENTS = ("plan", "tool_call", "tool_result", "evidence", "token", "done", "error")
 
-#: The six fields of a search hit (api.md §3).
 HIT_FIELDS = {"node_id", "title", "snippet", "score", "components", "page_start"}
 
-#: The seven required AskResponse keys, plus the optional one (api.md §3).
 ASK_REQUIRED_KEYS = {
     "answer_markdown",
     "citations",
@@ -50,13 +47,6 @@ def _fitz() -> ModuleType:
     return cast(ModuleType, fitz)
 
 
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
-#: Six articles, each with its own topic. Distinct topics matter: the
-#: retrieval layer must be able to tell them apart, and the agent's gate
-#: must find a supporter for the question's own topic.
 _ARTICLES: list[tuple[str, str]] = [
     (
         "Article 1. Requisites of contracts.",
@@ -165,11 +155,6 @@ def _model_free_generator(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(graph_module, "_default_generator", StubGenerator)
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-
 def _parse_sse(body: str) -> list[tuple[str, dict[str, Any]]]:
     """The SSE frames of a response body as (event name, payload) pairs.
 
@@ -219,11 +204,6 @@ def _assert_error_body(body: Any, code: str) -> None:
     assert isinstance(payload["details"], dict)
 
 
-# ---------------------------------------------------------------------------
-# 1. POST /v1/search
-# ---------------------------------------------------------------------------
-
-
 def test_search_returns_the_frozen_hit_shape(client: TestClient, corpus: Any) -> None:
     response = client.post(
         "/v1/search",
@@ -232,7 +212,6 @@ def test_search_returns_the_frozen_hit_shape(client: TestClient, corpus: Any) ->
     assert response.status_code == 200, response.text
     body = response.json()
     assert set(body.keys()) == {"hits", "trace_id"}, body.keys()
-    # api.md §1: ids are q_<uuid8>.
     assert body["trace_id"].startswith("q_")
     assert len(body["trace_id"]) == len("q_") + 8
     assert body["hits"], "the synthetic corpus must produce at least one hit"
@@ -243,8 +222,6 @@ def test_search_returns_the_frozen_hit_shape(client: TestClient, corpus: Any) ->
         assert isinstance(hit["snippet"], str)
         assert isinstance(hit["score"], float)
         assert set(hit["components"].keys()) == {"lex", "ident", "title", "ref", "hier"}
-        # page_start is nullable: a container node (the document root) has no
-        # page of its own.
         assert hit["page_start"] is None or isinstance(hit["page_start"], int)
 
 
@@ -304,8 +281,6 @@ def test_search_works_on_a_document_ingested_through_the_upload_route(
     assert ask.status_code == 200, ask.text
     assert ask.json()["insufficient"] is False
 
-    # The document is also reachable by its slug, the way the explorer
-    # addresses it.
     by_slug = client.post(
         "/v1/search",
         json={"document_id": "uploaded-doc", "query": "requisites of contracts"},
@@ -347,7 +322,6 @@ def test_search_works_on_a_document_whose_indexes_are_missing(
     db_path = str(tmp_path / "no-index.db")
     document = ingest_pdf(str(pdf_path), slug="noindex-doc", db_path=db_path)
 
-    # The store really has no indexes: the ingest did not build them.
     import sqlite3
 
     conn = sqlite3.connect(db_path)
@@ -381,8 +355,6 @@ def test_search_works_on_a_document_whose_indexes_are_missing(
     assert ask.status_code == 200, ask.text
     assert ask.json()["insufficient"] is False
 
-    # The stream path too: the repair happens before the response starts, so
-    # a missing index never arrives as a terminal SSE error.
     stream = client.post(
         "/v1/ask/stream",
         json={
@@ -425,11 +397,6 @@ def test_search_missing_field_is_422_with_the_frozen_shape(
     response = client.post("/v1/search", json={"document_id": corpus["doc_id"]})
     assert response.status_code == 422, response.text
     _assert_error_body(response.json(), "VALIDATION_ERROR")
-
-
-# ---------------------------------------------------------------------------
-# 2. POST /v1/ask
-# ---------------------------------------------------------------------------
 
 
 def test_ask_returns_the_frozen_ask_response(client: TestClient, corpus: Any) -> None:
@@ -513,11 +480,6 @@ def test_ask_llm_down_is_503_not_a_fake_answer(
     _assert_error_body(response.json(), "LLM_UNAVAILABLE")
 
 
-# ---------------------------------------------------------------------------
-# 3. POST /v1/ask/stream
-# ---------------------------------------------------------------------------
-
-
 def test_ask_stream_event_order_is_frozen(client: TestClient, corpus: Any) -> None:
     """The WHOLE event sequence, asserted as a sequence (api.md §3).
 
@@ -558,13 +520,9 @@ def test_ask_stream_event_order_is_frozen(client: TestClient, corpus: Any) -> No
     )
     assert names == expected, f"the frozen event order changed:\n{names}\n!=\n{expected}"
 
-    # The order is not vacuous: the run really did use tools and really did
-    # stream tokens.
     assert tool_pairs > 0, "the run must exercise the tool stream"
     assert token_count > 0, "a passing run streams tokens"
 
-    # Every tool_call is IMMEDIATELY followed by its own tool_result, and the
-    # two name the same tool.
     for index, (name, payload) in enumerate(frames):
         if name != "tool_call":
             continue
@@ -578,7 +536,6 @@ def test_ask_stream_event_order_is_frozen(client: TestClient, corpus: Any) -> No
             "a tool_result must belong to the tool_call before it"
         )
 
-    # The payload of each event carries the frozen fields (api.md §3).
     for name, payload in frames:
         if name == "plan":
             assert set(payload.keys()) == {"sub_questions"}
@@ -664,14 +621,11 @@ def test_ask_stream_rejects_a_batch_replay_implementation(
         finally:
             graph_module.TOOL_TABLE["search_nodes"] = original_search
 
-    # The route's own body streams: the plan leaves the server before the
-    # graph has run a single tool.
     assert streamed_before_the_tools_ran(routes_module._sse_body), (
         "the route no longer streams: the plan was produced after the graph "
         "had already run the tools"
     )
 
-    # The batch/replay body does NOT stream, and the check REJECTS it.
     assert not streamed_before_the_tools_ran(batch_body), (
         "the discriminating check no longer rejects a batch/replay body: "
         "the order test would accept an implementation that replays the "
@@ -754,11 +708,6 @@ def test_ask_stream_malformed_body_is_422_with_the_frozen_shape(
     _assert_error_body(response.json(), "VALIDATION_ERROR")
 
 
-# ---------------------------------------------------------------------------
-# 4. GET /v1/nodes/{id}
-# ---------------------------------------------------------------------------
-
-
 def test_get_node_returns_the_node_its_path_and_its_references(
     client: TestClient, corpus: Any
 ) -> None:
@@ -771,7 +720,6 @@ def test_get_node_returns_the_node_its_path_and_its_references(
     assert body["title"].startswith("Article 1")
     assert isinstance(body["text"], str) and body["text"]
     assert body["page_start"] == 1
-    # The article's body runs onto the next page, so the span ends there.
     assert body["page_end"] is None or isinstance(body["page_end"], int)
     assert body["depth"] == 1
     assert isinstance(body["position"], int)
@@ -785,17 +733,10 @@ def test_get_node_unknown_node_is_404(client: TestClient) -> None:
     _assert_error_body(response.json(), "NOT_FOUND")
 
 
-# ---------------------------------------------------------------------------
-# 5. GET /v1/nodes/{id}/source
-# ---------------------------------------------------------------------------
-
-
 def test_get_node_source_returns_the_frozen_source(client: TestClient, corpus: Any) -> None:
     response = client.get(f"/v1/nodes/{corpus['article_node_id']}/source")
     assert response.status_code == 200, response.text
     body = response.json()
-    # The four contract keys are present. node_id is the additive optional
-    # key (api.md §5), not a replacement for any of them.
     assert {"text", "page_start", "page_end", "hierarchy_path"} <= set(body.keys())
     assert isinstance(body["text"], str) and body["text"]
     assert body["page_start"] == 1
@@ -807,11 +748,6 @@ def test_get_node_source_unknown_node_is_404(client: TestClient) -> None:
     response = client.get("/v1/nodes/node_nope/source")
     assert response.status_code == 404, response.text
     _assert_error_body(response.json(), "NOT_FOUND")
-
-
-# ---------------------------------------------------------------------------
-# 6. The CORS preflight the explorer needs
-# ---------------------------------------------------------------------------
 
 
 def test_cors_preflight_is_answered(client: TestClient) -> None:
