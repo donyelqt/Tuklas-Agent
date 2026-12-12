@@ -1,53 +1,11 @@
 import { architecture } from "@/lib/copy";
 
-/**
- * The compiled graph, drawn as an SVG node graph.
- *
- * Three rows over a 1000x600 canvas, positioned by step index to match the
- * prototype. The nine edges come from `architecture.workflow.edges`: the two
- * retry edges (kind === "retry") are magenta, every flow edge is decoration.
- *
- * Each node carries its index, name, owning layer id from
- * `architecture.layerOf`. This view alone carries a second, narrower control
- * that switches between two layouts: the described layout draws
- * `workflow.steps[].body` under each name, the name-only layout drops the
- * bodies and shrinks the boxes so the diagram reads as a topology again. The
- * control lives inside this view's panel, so it is only on screen in the view
- * it belongs to.
- *
- * The two layouts are two renders of the same nine boxes and the same nine
- * edges, and the switch crossfades them. It does not animate height or top:
- * DESIGN.md section 6 bans animating those repo-wide, and height animation
- * triggers layout on every frame. Opacity and transform are compositor-only,
- * and the global reduced-motion block cuts the duration to 0.01ms, so a
- * reader who asks for less motion gets an instant swap.
- *
- * One box in the view is the retry node, marked with `branch: true`. It
- * carries a magenta border and a RETRY label in both layouts, so the cycle
- * reads without inferring it from spacing, and in the described layout it is
- * drawn taller because its body is the longest of the nine and must not clip.
- *
- * No client code: pure server component, no hooks, no observers.
- */
+const NODE_W = 16.8;
+const NODE_H_DESCRIBED = 21;
 
-const NODE_W = 16.8; // percent of canvas width
-const NODE_H_DESCRIBED = 21; // percent of canvas height; carries name and body
-/*
- * Compact is the geometry the node graph used before descriptions were
- * added: three short lines, index, name and layer id, in a 9-percent box.
- * Raising it to make room for a layer id was the wrong reading of that
- * layout; the reference fits all three lines inside 9 percent, and a taller
- * box is what made the chips look oversized beside the described view.
- */
 const NODE_H_COMPACT = 9;
-const RETRY_EXTRA_H = 6; // the retry node's body is longer, so its box is taller
+const RETRY_EXTRA_H = 6;
 
-/*
- * Both layouts are placed on the same canvas grid, and the row positions are
- * chosen so each layout's tallest box still ends inside the canvas. The
- * described layout's tallest box is 27 units (21 + 6); the compact layout's
- * tallest is 17 units. Row three at 78% clears both.
- */
 const ROW = [
   { x: 2, y: 1 },
   { x: 21.6, y: 1 },
@@ -60,18 +18,6 @@ const ROW = [
   { x: 60.8, y: 78 },
 ];
 
-/*
- * The compact layout keeps its own row table because the described one puts
- * the retry pair far apart. That separation is right when the boxes carry
- * paragraphs and the reader follows a serpentine; it reads as an empty
- * crossing when the boxes are chips, since the return edge then travels the
- * full width through nothing. Here the retry pair sits side by side, so the
- * loop is a local mark beside the gate.
- *
- * The row positions and box height are the ones the node graph used before
- * descriptions were added, so the name-only view looks like the version it
- * replaced rather than a compressed copy of the described one.
- */
 const ROW_COMPACT = [
   { x: 2, y: 5 },
   { x: 21.6, y: 5 },
@@ -87,18 +33,10 @@ const ROW_COMPACT = [
 const heightFor = (i: number, compact: boolean): number => {
   const step = architecture.workflow.steps[i];
   const base = compact ? NODE_H_COMPACT : NODE_H_DESCRIBED;
-  /* The retry node carries the longest body of the nine, so in the described
-   * layout its box is taller to hold the text. Compact boxes carry no body,
-   * so the extra height only makes that one box dwarf its neighbours; the
-   * name-only layout draws all nine boxes the same height, as it did before
-   * descriptions were added. */
+
   const extra = !compact && step?.branch === true ? RETRY_EXTRA_H : 0;
   return base + extra;
 };
-
-/* Edge routing follows the layout being drawn. Each render passes its own
- * rows and canvas height, so the two layouts cannot disagree about which
- * node an edge connects. */
 
 interface Bounds {
   x1: number;
@@ -130,7 +68,6 @@ const nodeBounds = (
   };
 };
 
-// Derive an SVG path between two nodes from their canvas coordinates.
 function edgeD(from: number, to: number, rows: typeof ROW, canvasH: number, compact: boolean): string {
   const a = nodeBounds(from, rows, canvasH, compact);
   const b = nodeBounds(to, rows, canvasH, compact);
