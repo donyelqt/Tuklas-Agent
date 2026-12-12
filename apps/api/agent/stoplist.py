@@ -57,7 +57,6 @@ STOPLIST_VERSION: str = "fts5-english-v1"
 
 
 def _tokens(query: str) -> list[str]:
-    """Whitespace split, lowercased, punctuation stripped per token."""
     out: list[str] = []
     for raw in query.split():
         token = "".join(ch for ch in raw.lower() if ch.isalnum())
@@ -67,14 +66,6 @@ def _tokens(query: str) -> list[str]:
 
 
 def broaden(query: str) -> str:
-    """Drop the stoplist words; keep identifier tokens (digits, roman numerals,
-    quoted phrases survive as ordinary tokens — the normalizer handles them at
-    score time, not here).
-
-    If nothing survives, return the longest original token rather than an empty
-    string: an empty query would match everything and is worse than no retry.
-    Deterministic.
-    """
     tokens = _tokens(query)
     kept = [tok for tok in tokens if tok not in STOPLIST]
     if kept:
