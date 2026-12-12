@@ -22,7 +22,6 @@ from __future__ import annotations
 
 from typing import Any
 
-#: Default prompt budget in characters (retrieval.md §5: 12k).
 DEFAULT_BUDGET_CHARS = 12000
 
 
@@ -74,7 +73,6 @@ def _gate_node_ids(evidence: dict[str, Any]) -> set[str]:
             if isinstance(value, list | tuple | set | frozenset):
                 ids.update(str(v) for v in value)
             elif isinstance(value, str) and key not in {"threshold"}:
-                # Tolerate a bare id value.
                 ids.add(value)
     elif isinstance(gate, list | tuple | set | frozenset):
         ids.update(str(v) for v in gate)
@@ -159,19 +157,13 @@ def build_context(
     gate_total = sum(len(texts[id(item)]) for item in gate_items)
 
     if gate_total > budget_chars:
-        # The protected set alone overflows: truncate each protected part
-        # PROPORTIONALLY to its text length (largest-remainder), so longer
-        # texts give up more characters; free parts emit nothing.
         parts = []
         if budget_chars < len(gate_items):
-            # Not enough budget for 1 char each; floor at 1 char per part.
             shares = [1] * len(gate_items)
         else:
             lengths = [len(texts[id(item)]) for item in gate_items]
             total_len = sum(lengths)
             shares = [budget_chars * ln // total_len for ln in lengths]
-            # Distribute leftover chars by largest remainder among parts whose
-            # share is below their full length, +1 char each until exhausted.
             leftover = budget_chars - sum(shares)
             order = sorted(
                 range(len(gate_items)),
@@ -190,9 +182,6 @@ def build_context(
         emitted = sum(len(part["text"]) for part in parts)
         return {"parts": parts, "total_chars": emitted, "context_truncated": True}
 
-    # Overflow eviction: drop lowest-score NON-PROTECTED parts first until it
-    # fits. ``items`` is already in emission order; removing victims preserves
-    # the order of the survivors, so output order stays score-desc/depth/position.
     selected = list(items)
     while total > budget_chars:
         evictable = [
