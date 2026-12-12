@@ -80,12 +80,6 @@ def content_words(text: str) -> set[str]:
 
 
 def heading_article(title: str) -> int | None:
-    """The statutory article the node's OWN HEADING names, if it names one.
-
-    ``None`` when the heading names no article - a chapter, a section or
-    a subsection. The heading is read case-insensitively, and the FIRST
-    number in it is the node's own article.
-    """
     match = _HEADING_ARTICLE_RE.search(title)
     return int(match.group(1)) if match else None
 
@@ -617,7 +611,6 @@ class CitationBreakdown:
 
     @property
     def failing(self) -> int:
-        """The number of failing claims the breakdown covers."""
         return sum(self.buckets.values())
 
     @property
@@ -627,12 +620,10 @@ class CitationBreakdown:
 
     @property
     def n_off_subject_questions(self) -> int:
-        """How many questions the off-subject claims span."""
         return len(self.off_subject_questions)
 
     @property
     def max_off_subject_in_one_question(self) -> int:
-        """The largest number of off-subject claims in a single question."""
         if not self.off_subject_questions:
             return 0
         return max(self.off_subject_questions.values())
@@ -754,14 +745,12 @@ def breakdown_for_rows(
 
 
 def _fmt(value: float | None, places: int = 3) -> str:
-    """A number for the report, or "n/a" for a missing one."""
     if value is None:
         return "n/a"
     return f"{value:.{places}f}"
 
 
 def _arm_lines(name: str, aggregates: dict[str, Any]) -> list[str]:
-    """The metric lines of one arm."""
     retrieval = aggregates.get("retrieval", {})
     overall = retrieval.get("overall", {})
     generation = aggregates.get("generation", {})
@@ -870,7 +859,6 @@ def _verification_lines(name: str, verification: dict[str, Any]) -> list[str]:
 
 
 def _category_lines(aggregates: dict[str, Any]) -> list[str]:
-    """The per-category retrieval lines, per arm."""
     lines: list[str] = []
     arms = aggregates.get("arms", {})
     categories: list[str] = []
@@ -906,13 +894,6 @@ DEFAULT_SURFACE: dict[str, str] = {
 
 
 def _surface_for(description: dict[str, Any]) -> str:
-    """The surface an arm scores, from its own description or the fallback.
-
-    The arm's own ``surface`` key wins. Without it, the arm is identified
-    by its own ``dense`` flag, which is the one field the dense arm's
-    description cannot get wrong: it is the field that says a baseline
-    stopped being dense.
-    """
     surface = description.get("surface")
     if isinstance(surface, str) and surface:
         return surface
@@ -1009,11 +990,6 @@ def render_report(
     dataset_overlap: dict[str, Any] | None = None,
     n_distinct_golds: int | None = None,
 ) -> str:
-    """The run report, as text.
-
-    The report names the run, the arms' asymmetry, both arms' numbers, and
-    the measured limitations. It states no verdict on the comparison.
-    """
     config_body = config.get("config", {}) if isinstance(config, dict) else {}
     lines: list[str] = []
     lines.append("=" * 78)
@@ -1191,7 +1167,6 @@ def render_report(
 
 
 def _wrap(text: str, width: int) -> list[str]:
-    """Wrap a paragraph to ``width`` characters, on word boundaries."""
     words = text.split()
     lines: list[str] = []
     current: list[str] = []
