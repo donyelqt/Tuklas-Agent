@@ -3,16 +3,6 @@ import { explorer } from "@/lib/explorer-copy";
 import { AnswerBody, StepList } from "./answer-body";
 import type { AskResponse, Step } from "./types";
 
-/**
- * The answer pane: the question, the agent's streamed steps, the evidence
- * set, and the cited answer.
- *
- * The disclaimer banner is NOT decoration and NOT part of the scrolling
- * answer. PRD US-2 makes it a legal requirement, so it is rendered outside
- * the scroll container: it is present before any question is asked, it
- * stays put while the answer scrolls under it, and it survives a change of
- * answer. Everything below it is scrollable.
- */
 export function AnswerPane({
   question,
   onQuestionChange,
@@ -53,11 +43,7 @@ export function AnswerPane({
         </p>
       </header>
 
-      {/*
-        The persistent disclaimer. It sits outside the scroll container on
-        purpose: it must not scroll away with the answer, and it must be
-        there before a question has been asked at all.
-      */}
+      {}
       <div
         role="note"
         className="flex items-start gap-2 border-b border-rule-strong bg-ink-2 px-4 py-3"
@@ -109,9 +95,7 @@ export function AnswerPane({
 
       <div className="min-h-0 flex-1 overflow-auto">
         {steps.length === 0 && response === null && error === null ? (
-          // A run in flight and a pane that has never been used are two
-          // different states. Saying "no question has been asked yet"
-          // while the agent is working would misreport the run as idle.
+
           <p className="px-4 py-6 text-sm leading-relaxed text-ink-7">
             {asking ? explorer.answer.pending : explorer.answer.idle}
           </p>
@@ -119,12 +103,7 @@ export function AnswerPane({
           <div className="flex flex-col gap-6 px-4 py-4">
             {steps.length > 0 ? <StepList steps={steps} /> : null}
 
-            {/*
-              The answer section has four states, and they are four
-              different claims, so they are rendered differently. The
-              states are described in `answer-body.tsx`, which is where
-              they are rendered.
-            */}
+            {}
             <AnswerBody
               tokenText={tokenText}
               response={response}
