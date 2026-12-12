@@ -3,10 +3,8 @@
 import { useEffect, useRef } from "react";
 import type * as React from "react";
 
-/** Stable hook for browser verification. Exactly one element carries it per instance. */
 export const REVEAL_TEST_ID = "reveal";
 
-/** Upper bound for a stagger delay. Anything larger is ignored rather than honored. */
 const MAX_DELAY_MS = 400;
 
 const HIDDEN_CLASSES = [
