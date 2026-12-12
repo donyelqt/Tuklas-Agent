@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Run one evaluation and print its report.
 
     python -m apps.api.evaluation.run_eval --config <run-config.json> \
@@ -37,16 +36,13 @@ from apps.api.evaluation import report as eval_report
 from apps.api.evaluation import runner as eval_runner
 from apps.api.evaluation.arms import ARM_TUKLAS, ARM_VECTOR
 
-#: The dataset snapshots this script can run.
 SNAPSHOTS: dict[str, str] = {
     "v1-dev": "dev",
     "v1-test": "test",
 }
 
-#: The repository root, from this file.
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
-#: The dataset directory, relative to the repo root.
 DATASET_DIR = REPO_ROOT / "data" / "datasets" / "v1"
 
 
@@ -228,10 +224,6 @@ def main(argv: list[str] | None = None) -> int:
     except json.JSONDecodeError as err:
         return _fail(f"the run config is invalid JSON: {err}")
 
-    # The config's own snapshot wins over the flag ONLY when they agree;
-    # a config that names one snapshot and a flag that names another is
-    # a contradiction, and a run that silently picked one of them would
-    # report numbers for a split the reader did not ask for.
     if payload.get("dataset_snapshot") != args.snapshot:
         return _fail(
             f"the run config names snapshot {payload.get('dataset_snapshot')!r} but "
@@ -313,18 +305,6 @@ def main(argv: list[str] | None = None) -> int:
     except Exception:
         dense_description = None
         vectorless_description = None
-    # The SCOPE of each arm: how many nodes it ranks, how large the
-    # per-document LEXICAL corpus is, and what surface each arm scores.
-    # The arm's own describe() payload is the source, and it wins: the
-    # vectorless arm ranks the document's whole node set, while the dense
-    # arm embeds the lexical node set, and only the arm knows which.
-    # These are therefore fallbacks for an arm that does not describe
-    # itself, and they describe the DOCUMENT's node count and the
-    # DOCUMENT's lexical corpus, not a property of either arm. The
-    # vectorless arm's lexical corpus is the leaf bodies plus the section
-    # intros, so it is a strict subset of the document's nodes, and a node
-    # outside it carries lex = 0 by construction rather than by scoring
-    # low.
     if vectorless_description is not None:
         vectorless_description.setdefault(
             "n_lex_nodes", _lex_corpus_size(args.db, dataset.questions[0].document)
@@ -333,12 +313,6 @@ def main(argv: list[str] | None = None) -> int:
     if dense_description is not None:
         dense_description.setdefault("n_nodes", _node_count(args.db, dataset.questions[0].document))
 
-    # The gold overlap between the splits is a property of the DATASET PAIR,
-    # not of the run and not of the report, and the report needs it: the dev
-    # split is the tuning split, so a provision both splits gold is a
-    # provision whose answer key the tuning has already seen. The rendered
-    # split's OWN effective sample size is a different fact about a
-    # different thing, and it is passed separately.
     dataset_overlap = split_overlap()
 
     text = eval_report.render_report(
