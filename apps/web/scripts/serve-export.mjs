@@ -1,27 +1,3 @@
-/**
- * Serve the static export.
- *
- * `next build` with `output: "export"` writes plain files into `out/`.
- * `next start` refuses to serve that configuration - it says so and
- * exits - so the `start` script needs a server of its own.
- *
- * This is that server, and it is deliberately dependency-free: the
- * export is a directory of files, and serving a directory of files does
- * not need a framework.
- *
- * Two details the explorer needs and a naive static server gets wrong:
- *
- *  * The export writes `app.html` for the `/app` route. A browser that
- *    asks for `/app` expects that file, so a request for a path with no
- *    extension falls back to `<path>.html`, and a request for a
- *    directory falls back to `<path>/index.html`.
- *  * The `_next/` assets are content-hashed, so they are safe to cache
- *    forever. The HTML is not, so it is served with no-store.
- *
- * Usage:
- *
- *     node scripts/serve-export.mjs [--port 3000] [--dir out]
- */
 
 import { createServer } from "node:http";
 import { createReadStream } from "node:fs";
@@ -55,14 +31,6 @@ const CONTENT_TYPES = {
   ".woff2": "font/woff2",
 };
 
-/**
- * Resolve a request path to a file inside the export.
- *
- * Returns null when the path escapes the export directory. The check
- * matters even for a local server: a path like `/../../etc/passwd`
- * normalises to something outside `root`, and this is the line that
- * refuses it.
- */
 async function resolveFile(pathname) {
   const decoded = decodeURIComponent(pathname);
   const candidates = [];
