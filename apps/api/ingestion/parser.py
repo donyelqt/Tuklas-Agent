@@ -10,16 +10,13 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-import fitz  # PyMuPDF
+import fitz
 from apps.api.ingestion import errors, ids
 from rapidfuzz.fuzz import ratio as fuzz_ratio
 
 __all__ = ["ParsedNode", "ParseResult", "extract_pages", "parse_document", "APPARATUS_HEADINGS"]
 
 
-# --------------------------------------------------------------------------- #
-# US Code editorial apparatus (CORPUS.md): never tree nodes, never confidence.
-# --------------------------------------------------------------------------- #
 APPARATUS_HEADINGS: frozenset[str] = frozenset(
     {
         "editorial notes",
@@ -48,15 +45,12 @@ def _is_apparatus(line: str) -> bool:
     return any(lowered.startswith(p) for p in _APPARATUS_PREFIXES)
 
 
-# --------------------------------------------------------------------------- #
-# Heading families. rank: smaller = higher in the tree (container stack rank).
-# --------------------------------------------------------------------------- #
 @dataclass(frozen=True)
 class _Family:
     keyword: str
     rank: int
     node_type: str
-    number_re: str  # capture group for the printed number, or "" if unnumbered-only
+    number_re: str
 
 
 _FAMILIES: tuple[_Family, ...] = (
@@ -70,7 +64,6 @@ _FAMILIES: tuple[_Family, ...] = (
     _Family("article", 8, "article", r"(\d+[a-z]?(?:\([a-z0-9]+\))?)"),
 )
 
-# Extra aliases accepted by the RapidFuzz near-miss path (fuzz_ratio >= 80).
 _FUZZ_ALIASES: dict[str, tuple[str, ...]] = {
     "book": ("bk",),
     "part": ("pt",),
@@ -82,18 +75,6 @@ _FUZZ_ALIASES: dict[str, tuple[str, ...]] = {
     "article": ("art", "arts"),
 }
 
-# Numbered regexes, tried in order. Anchored at line start, case-insensitive.
-#
-# The number must be TERMINATED by a period or the end of the line. That
-# terminator is what separates a heading from a sentence that merely names a
-# provision: "Article 1318. There is no contract..." is a heading, and
-# "the provisions of articles 226 to 228" is not. Without the terminator a
-# body-text line becomes a heading, and the heading's title then carries a
-# label that every node beneath it inherits. Measured on the Civil Code:
-# without it, 75 headings came from the near-miss path, one of them a body
-# sentence ("party regarding the solemnization of the marriage in a place
-# other than those mentioned in article 57 ...") that became a 'part' node
-# and made 402 real articles carry the label "art 57".
 _NUMBERED_RES: tuple[re.Pattern[str], ...] = tuple(
     re.compile(
         rf"^{re.escape(f.keyword)}\.?\s+{f.number_re}\b(?=\.|\s*$)",
@@ -102,37 +83,15 @@ _NUMBERED_RES: tuple[re.Pattern[str], ...] = tuple(
     for f in _FAMILIES
 )
 _SECTION_SIGN_RE = re.compile(r"^§\s*(\d+[a-z]?(?:\([a-z0-9]+\))?)")
-# Unnumbered family heading: optional qualifier + bare keyword ending the line.
 _UNNUMBERED_RE = re.compile(
     r"^(?:[A-Za-z]+\s+)?(book|part|division|title|chapter|subchapter|section|article)\b\.?\s*$",
     re.IGNORECASE,
 )
 _GENERIC_NUMBER_RE = re.compile(r"([IVXLC\d]+(?:\([a-z0-9]+\))?)\b")
-# Ceiling for the unnumbered/fuzz path only; numbered heading candidates are
-# exempt because the printed number at line start is what identifies them and
-# real extracted lines carry arbitrarily long title text on one line.
 _MAX_HEADING_LEN = 200
 
-#: A numbered heading's number must be followed by a terminator: a period, or
-#: the end of the line. A comma or a word means the number is part of a
-#: sentence, not a heading.
 _NUMBER_TERMINATOR_RE = re.compile(r"^\s*(\.|\)|$)")
 
-#: A MARGINAL NOTE: a label, a period, and then ONLY a parenthesised marker
-#: - "article 765. (n)", "article 2168. (1782)". These are the PDF's side
-#: notes pointing at a provision, not the provision itself.
-#:
-#: The Civil Code PDF prints them at the left margin, set in a line 47-62
-#: points wide, and every one of them names a provision that is printed
-#: elsewhere in full. Read as a heading, each one creates a SECOND node for a
-#: provision that already exists, and the label stops identifying anything:
-#: measured on the Civil Code, "art 765", "art 895", "art 1544", "art 1984"
-#: and "art 2168" each resolved to two nodes, so the identifier precedence
-#: could not identify any of them.
-#:
-#: The pattern is exact: label, period, one parenthesised marker, end of
-#: line. Measured over the 2583 headings the Civil Code produces, it matches
-#: exactly these 5 lines and nothing else.
 _MARGINAL_NOTE_RE = re.compile(
     r"^(?:book|part|division|title|chapter|subchapter|section|subsection|article)"
     r"\.?\s+[0-9]+[a-z]?\s*\.\s*\([^)]{0,12}\)\s*\.?$",
@@ -164,10 +123,10 @@ def _fuzz_family(token: str) -> _Family | None:
 
 @dataclass(frozen=True)
 class _Heading:
-    page_idx: int  # 0-based
+    page_idx: int
     line_idx: int
     family: _Family
-    printed: str | None  # None => unnumbered
+    printed: str | None
     title: str
 
 
@@ -176,12 +135,9 @@ def _match_heading(line: str, page_idx: int, line_idx: int) -> _Heading | None:
     if not stripped:
         return None
 
-    # A marginal note is not a heading, whatever it looks like. The check
-    # comes first so no path below can promote one to a node.
     if _MARGINAL_NOTE_RE.match(stripped):
         return None
 
-    # Numbered families (regex first — exact forms win over fuzz).
     for family, pattern in zip(_FAMILIES, _NUMBERED_RES, strict=False):
         m = pattern.match(stripped)
         if m:
@@ -191,7 +147,6 @@ def _match_heading(line: str, page_idx: int, line_idx: int) -> _Heading | None:
         section_family = next(f for f in _FAMILIES if f.keyword == "section")
         return _Heading(page_idx, line_idx, section_family, m.group(1), stripped)
 
-    # Unnumbered heading words: keyword ends the line (e.g. "PRELIMINARY TITLE").
     if len(stripped) > _MAX_HEADING_LEN:
         return None
     m = _UNNUMBERED_RE.match(stripped)
@@ -200,9 +155,6 @@ def _match_heading(line: str, page_idx: int, line_idx: int) -> _Heading | None:
         family = next(f for f in _FAMILIES if f.keyword == keyword)
         return _Heading(page_idx, line_idx, family, None, stripped)
 
-    # RapidFuzz near-miss: first token ≈ a family keyword.
-    # Gate applies here (not above) so a numbered candidate is never rejected
-    # for length; the printed number identifies it no matter how long the title.
     if len(stripped) > _MAX_HEADING_LEN:
         return None
     tokens = stripped.split()
@@ -212,25 +164,16 @@ def _match_heading(line: str, page_idx: int, line_idx: int) -> _Heading | None:
     rest = stripped[len(tokens[0]):].strip()
     m = _GENERIC_NUMBER_RE.search(rest)
     if m:
-        # The number must be TERMINATED the same way a numbered heading's
-        # number is, and it must be the FIRST thing in the rest of the line.
-        # "articles 74 and 75" is a cross-reference, not a heading: its
-        # number is followed by a word. "Art. 5" and "SUBSECTION 1. Wills"
-        # are headings: the number is followed by a period.
         if _GENERIC_NUMBER_RE.match(rest) and _NUMBER_TERMINATOR_RE.match(
             rest[m.end():]
         ):
             return _Heading(page_idx, line_idx, fuzz_hit, m.group(1), stripped)
         return None
-    # Unnumbered near-miss only when the keyword ends the line ("PRELIMINARY TITEL").
     if rest and fuzz_ratio(rest.rstrip(".:"), fuzz_hit.keyword) >= 80:
         return _Heading(page_idx, line_idx, fuzz_hit, None, stripped)
     return None
 
 
-# --------------------------------------------------------------------------- #
-# PDF pages
-# --------------------------------------------------------------------------- #
 def extract_pages(pdf_path: str) -> list[str]:
     """PyMuPDF text per 1-based page (list index i = page i+1).
 
@@ -238,7 +181,7 @@ def extract_pages(pdf_path: str) -> list[str]:
     """
     try:
         doc = fitz.open(pdf_path)
-    except Exception as exc:  # corrupt file, missing file, bad magic
+    except Exception as exc:
         raise errors.parse_failed(f"cannot open PDF: {pdf_path}", reason=str(exc)) from exc
     with doc:
         if doc.needs_pass:
@@ -249,9 +192,6 @@ def extract_pages(pdf_path: str) -> list[str]:
             raise errors.parse_failed(f"cannot extract PDF text: {pdf_path}", reason=str(exc)) from exc
 
 
-# --------------------------------------------------------------------------- #
-# Tree construction
-# --------------------------------------------------------------------------- #
 @dataclass(frozen=True)
 class ParsedNode:
     node_id: str
@@ -275,7 +215,7 @@ class ParseResult:
 @dataclass
 class _StackEntry:
     node_id: str
-    rank: int  # 0 = document root
+    rank: int
 
 
 def parse_document(pdf_path: str, doc_slug: str) -> ParseResult:
@@ -285,7 +225,6 @@ def parse_document(pdf_path: str, doc_slug: str) -> ParseResult:
     if page_count == 0:
         raise errors.parse_failed(f"PDF has no pages: {pdf_path}")
 
-    # Page text kept as line lists so node text spans can be sliced per page.
     page_lines: list[list[str]] = [page.splitlines() for page in pages]
 
     headings: list[_Heading] = []
@@ -306,7 +245,6 @@ def parse_document(pdf_path: str, doc_slug: str) -> ParseResult:
 
     root_id = ids.node_id(doc_slug, "document", None)
     if parse_confidence < 0.5:
-        # Flat fallback: ONLY root + one page node per page (retrieval.md §6).
         nodes = [
             ParsedNode(
                 node_id=root_id,
@@ -336,8 +274,7 @@ def parse_document(pdf_path: str, doc_slug: str) -> ParseResult:
             )
         return ParseResult(nodes=nodes, parse_confidence=parse_confidence, fallback=True)
 
-    # Heading -> (start page, start line, end page, end line exclusive) runs.
-    runs: list[tuple[_Heading, int, int, int, int]] = []  # (heading, ps, pl, pe, pl_end)
+    runs: list[tuple[_Heading, int, int, int, int]] = []
     for i, heading in enumerate(headings):
         if i + 1 < len(headings):
             nxt = headings[i + 1]
@@ -358,8 +295,6 @@ def parse_document(pdf_path: str, doc_slug: str) -> ParseResult:
         parts.append("\n".join(page_lines[end_page][:end_line]))
         return "\n".join(parts)
 
-    # Assign locators in document order: u{k} per (type) unnumbered ordinal, then
-    # dedup by (type, locator) occurrence index.
     bare_locators: list[str] = []
     unnumbered_seen: dict[str, int] = {}
     for heading, *_ in runs:
@@ -378,7 +313,6 @@ def parse_document(pdf_path: str, doc_slug: str) -> ParseResult:
         occurrence[key] = n
         final_ids.append(ids.dedup_suffix(ids.node_id(doc_slug, heading.family.node_type, locator), n))
 
-    # Document-order node emission with a container stack by family rank.
     nodes = [
         ParsedNode(
             node_id=root_id,
@@ -393,7 +327,7 @@ def parse_document(pdf_path: str, doc_slug: str) -> ParseResult:
         )
     ]
     stack: list[_StackEntry] = [_StackEntry(root_id, 0)]
-    sibling_counts: dict[str, int] = {root_id: -1}  # next position per parent
+    sibling_counts: dict[str, int] = {root_id: -1}
     for (heading, ps, pl, pe, pl_end), node_id_val in zip(runs, final_ids, strict=False):
         while stack[-1].rank >= heading.family.rank:
             stack.pop()
@@ -407,14 +341,13 @@ def parse_document(pdf_path: str, doc_slug: str) -> ParseResult:
                 type=heading.family.node_type,
                 title=heading.title,
                 text=slice_text(ps, pl, pe, pl_end),
-                page_start=ps + 1,  # 1-based physical pages
+                page_start=ps + 1,
                 page_end=pe + 1,
                 depth=len(stack),
                 position=position,
             )
         )
         stack.append(_StackEntry(node_id_val, heading.family.rank))
-        # New container: reset its child position counter to 0.
         sibling_counts.setdefault(node_id_val, 0)
 
     return ParseResult(nodes=nodes, parse_confidence=parse_confidence, fallback=False)
