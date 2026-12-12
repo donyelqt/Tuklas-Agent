@@ -45,19 +45,6 @@ from typing import Any, Protocol
 
 _LOG = logging.getLogger(__name__)
 
-#: The judge prompt for SEVERAL claims at once. It names no arm, exactly
-#: like the single-claim prompt.
-#:
-#: The batched prompt exists because the single-claim one is the dominant
-#: cost of a run: an answer of 5 claims costs 5 model calls, a 72-question
-#: split over two arms costs ~700, and on a local CPU model that is hours
-#: of wall clock for a metric that one call can produce.
-#:
-#: The batching changes the CALL, not the metric. Every claim still gets
-#: its own 0/1 verdict against the same evidence, and a claim the model
-#: does not answer for scores 0 - the same way a parse failure scores 0.
-#: The prompt version is separate, because scores produced by the batched
-#: prompt are not comparable with scores produced by the single-claim one.
 JUDGE_BATCH_PROMPT = """\
 You are checking factual claims against the source text of a legal document.
 
@@ -81,20 +68,10 @@ CLAIMS:
 {claims}
 """
 
-#: The judge prompt's version. Bump it whenever the prompt text changes:
-#: the version identifies the prompt a score was produced with, and scores
-#: from two versions are not comparable.
 JUDGE_PROMPT_VERSION = "judge-v1"
 
-#: The version of the batched prompt. It is a SEPARATE version because
-#: the two prompts are different prompts: a faithfulness score produced
-#: with one is not comparable with a score produced with the other, and a
-#: report that mixed them would be comparing two instruments.
 JUDGE_BATCH_PROMPT_VERSION = "judge-v1-batch"
 
-#: The judge prompt. It names no arm, and the rendered text is asserted
-#: against the arm names in the test suite — a prompt that leaked an arm
-#: label would be a blinded judge that is not blinded.
 JUDGE_PROMPT = """\
 You are checking one factual claim against the source text of a legal document.
 
@@ -116,48 +93,18 @@ EVIDENCE:
 {evidence}
 """
 
-#: A sentence splitter. A sentence ends at a terminator followed by
-#: whitespace and a capital letter, or at the end of the text. The
-#: splitter is deliberately simple and deterministic: the two arms' answers
-#: must be segmented the SAME way, and a hand-tuned splitter would be one
-#: more thing that could differ between them.
 _SENTENCE_RE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9(\"'])")
 
-#: The maximum characters of evidence the judge is given for one claim.
-#:
-#: The bound is not a convenience. The local backend's context window is
-#: 4096 tokens, and the answer's cited set can carry ~16,000 characters
-#: of node text (measured on the Civil Code: the eight largest articles
-#: total 16,648 characters). A prompt that overflows the context is
-#: truncated by the backend or refused, and a judge that silently sees
-#: only part of the evidence would score a claim against evidence the
-#: reader cannot see. So the evidence is BOUNDED, deterministically, and
-#: the bound is stated in the module so the number is not a secret.
-#:
-#: The bound is applied PER NODE, so the first cited node is never the
-#: one that gets cut: the evidence is a prefix of the cited set, in
-#: citation order, and the truncation is reported in the judge's own
-#: record.
 JUDGE_EVIDENCE_MAX_CHARS = 6000
 
-#: The maximum characters of ONE node's text in the judge's evidence.
 JUDGE_NODE_MAX_CHARS = 2000
 
-#: A sentence that carries no factual claim: a heading, a citation marker
-#: alone, a fragment of the disclaimer, or a numbered list marker on its
-#: own. These are NOT judged: a score that counted them would measure the
-#: answer's formatting.
 _NON_CLAIM_RE = re.compile(
     r"^[\s\[\]\(\)\d\.\-\*#>:;,]+$"
 )
 
-#: The disclaimer the answer carries. It is a fixed sentence of the
-#: product, not a claim about the document, so it is not judged.
 DISCLAIMER_MARKER = "research tool"
 
-#: The words that mark a sentence as carrying no claim about the document.
-#: A sentence that is only a heading ("Requisites of contracts") states
-#: nothing that the evidence could support or contradict.
 _HEADING_ONLY_RE = re.compile(r"^[A-Z][A-Za-z0-9 ,'()\-]{0,60}$")
 
 
@@ -203,7 +150,6 @@ def split_claims(answer_markdown: str) -> list[str]:
         if DISCLAIMER_MARKER in sentence.lower():
             continue
         if _HEADING_ONLY_RE.match(sentence) and " " in sentence:
-            # A short capitalised phrase with no verb: a heading.
             words = sentence.split()
             if len(words) <= 8 and not any(
                 word.lower() in {"is", "are", "shall", "must", "may", "has", "have"}
@@ -457,8 +403,6 @@ def judge_answer(
         return None, 0, []
     evidence = _bounded_evidence(evidence_by_node, citation_node_ids)
     if not evidence.strip():
-        # The answer cited nothing, or cited nodes with no text. There is
-        # no evidence to support a claim, so every claim is unsupported.
         verdicts = [JudgeVerdict(claim=claim, score=0, supported=False) for claim in claims]
         return 0.0, len(verdicts), verdicts
     batched = getattr(judge, "score_claims", None)
