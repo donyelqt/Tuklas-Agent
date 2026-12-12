@@ -8,28 +8,8 @@ import type {
   TreeResponse,
 } from "./types";
 
-/**
- * The API client for the document explorer.
- *
- * The base URL is read from `NEXT_PUBLIC_API_BASE_URL` (default
- * `http://127.0.0.1:8000`) through `lib/site.ts`, the same module the
- * marketing route reads, so there is exactly one place the URL is decided.
- * The explorer is a browser-side runtime: it calls the local API from the
- * browser, which is why it can be a static export.
- */
 export const API_BASE_URL: string = site.apiBaseUrl;
 
-/**
- * A failure the explorer can show without inventing anything.
- *
- * `kind` separates the two failures a user can act on differently:
- * `unreachable` means the request never completed (the API is down, the
- * port is wrong, or the browser blocked the cross-origin read), and `http`
- * means the API answered with an error body. The `code` is the frozen code
- * from api.md section 1 when the API sent one, and a client-side label
- * otherwise. The explorer never turns a failure into an empty result: an
- * empty pane would read as "no matches", which is a different claim.
- */
 export interface ExplorerFailure {
   kind: "unreachable" | "http";
   code: string;
