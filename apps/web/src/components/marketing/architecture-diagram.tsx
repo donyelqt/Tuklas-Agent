@@ -80,7 +80,7 @@ export function ArchitectureDiagram(): React.JSX.Element {
           </p>
         </div>
 
-        {/* The layers, in request order. */}
+        {}
         <div className="flex flex-col gap-2">
           <h3 className="font-sans text-xl font-semibold tracking-tight text-ink-9">
             {architecture.layersCaption}
@@ -92,7 +92,7 @@ export function ArchitectureDiagram(): React.JSX.Element {
           </ol>
         </div>
 
-        {/* The compiled graph, drawn in one of three views. */}
+        {}
         <div className="flex flex-col gap-6">
           <div className="flex flex-col gap-2">
             <h3 className="font-sans text-xl font-semibold tracking-tight text-ink-9">
@@ -103,15 +103,10 @@ export function ArchitectureDiagram(): React.JSX.Element {
             </p>
           </div>
 
-          {/* The view switcher. Three radios, hidden, control which panel is
-              visible. The radios are direct siblings of [data-arch-panels] so
-              the :checked ~ sibling rule in the inline <style> can show only the
-              checked view. The labels carry the same aria-pressed pattern the
-              rest of the page uses for toggles. */}
+          {}
           <div data-arch-view="true" className="relative isolate flex flex-col">
             <style dangerouslySetInnerHTML={{ __html: TOGGLE_CSS }} />
-            {/* Radios live as direct siblings of [data-arch-panels] (not wrapped)
-                 so the :checked ~ combinator reaches the panels. */}
+            {}
             {architecture.diagram.variants.map((variant) => (
               <input
                 key={variant.id}
