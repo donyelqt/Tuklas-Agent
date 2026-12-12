@@ -102,7 +102,6 @@ def _fitz() -> ModuleType:
 
 
 def _write_pdf(path: Path) -> None:
-    """The synthetic statute: one page per article, a heading and a body."""
     fitz = _fitz()
     doc = fitz.open()
     for heading, body in _ARTICLES:
@@ -116,7 +115,6 @@ def _write_pdf(path: Path) -> None:
 
 @pytest.fixture(scope="module")
 def corpus(tmp_path_factory: pytest.TempPathFactory) -> Any:
-    """A synthetic document, ingested, indexed, and ready to query."""
     import shutil
 
     import apps.api.retrieval.scoring as scoring
@@ -148,7 +146,6 @@ def corpus(tmp_path_factory: pytest.TempPathFactory) -> Any:
 
 @pytest.fixture(scope="module")
 def real_corpus(tmp_path_factory: pytest.TempPathFactory) -> Any:
-    """The REAL Civil Code, ingested once, for the dataset validation test."""
     if not os.path.exists(CORPUS):
         pytest.skip("corpus file missing: civil-code-ra386-icnl.pdf")
     from apps.api.ingestion.service import ingest_pdf
@@ -162,7 +159,6 @@ def real_corpus(tmp_path_factory: pytest.TempPathFactory) -> Any:
 
 
 def _run_config(snapshot: str = "v1-test") -> eval_config.RunConfig:
-    """The fixture run config, validated."""
     payload = json.loads(FIXTURE_CONFIG.read_text(encoding="utf-8"))
     payload["dataset_snapshot"] = snapshot
     payload.pop("config_id", None)
@@ -172,15 +168,6 @@ def _run_config(snapshot: str = "v1-test") -> eval_config.RunConfig:
 def _run_config_for(
     judge: Any, snapshot: str = "v1-test"
 ) -> eval_config.RunConfig:
-    """The fixture run config, naming the judge the run will actually use.
-
-    The runner REFUSES a run whose config names a judge_prompt_version
-    the judge does not have: the config's value is what the run was asked
-    to use and the judge's is what it used, and recording one while using
-    the other would make two scores look comparable when they came from
-    two instruments. A test that injects a canned judge therefore has to
-    name the canned judge, exactly as a real run names the real one.
-    """
     payload = json.loads(FIXTURE_CONFIG.read_text(encoding="utf-8"))
     payload["dataset_snapshot"] = snapshot
     payload.pop("config_id", None)
@@ -190,7 +177,6 @@ def _run_config_for(
 
 @pytest.fixture(scope="module")
 def splits() -> tuple[dataset_module.Dataset, dataset_module.Dataset]:
-    """The committed dev and test splits."""
     dev = dataset_module.load_split(DATASET_DIR, "dev")
     test = dataset_module.load_split(DATASET_DIR, "test")
     return dev, test
@@ -314,7 +300,6 @@ def test_dataset_golds_resolve_against_the_real_corpus(real_corpus: Any) -> None
 
 
 def test_dataset_validator_rejects_a_bad_gold_id(splits: Any) -> None:
-    """A gold that does not resolve is a LOUD failure, not a warning."""
     dev, _ = splits
     broken = dataset_module.Dataset(
         name="dev",
@@ -396,7 +381,6 @@ def test_dataset_unanswerable_rows_have_absent_vocabulary(real_corpus: Any) -> N
 
 
 def question_module_tokens(question: str) -> list[str]:
-    """The folded tokens a question carries, via the dataset module."""
     from apps.api.evaluation.generate_dataset import content_tokens
 
     return content_tokens(question)
@@ -448,12 +432,6 @@ def test_the_generator_checks_against_both_corpora(tmp_path: Path) -> None:
 
 
 def test_dataset_generator_is_deterministic() -> None:
-    """The generator produces the committed split, byte for byte.
-
-    The generator is committed beside the split so the split is
-    reproducible and auditable. A generator whose output drifted from the
-    committed file would make the committed file unauditable.
-    """
     from apps.api.evaluation.generate_dataset import QUESTIONS, build_split
 
     dev_rows, test_rows = build_split(QUESTIONS, seed=dataset_module.SPLIT_SEED)
@@ -470,7 +448,6 @@ def test_dataset_generator_is_deterministic() -> None:
 
 
 def test_scorer_matches_on_a_substring() -> None:
-    """A claim quoted verbatim matches, whatever the punctuation."""
     assert eval_scorer.claim_matches("consent", "The consent of the parties,")
     assert eval_scorer.claim_matches("Consent", "the consent of the parties")
 
@@ -499,13 +476,11 @@ def test_scorer_matches_on_the_fuzzy_rule() -> None:
 
 
 def test_scorer_is_case_and_punctuation_insensitive() -> None:
-    """Case folding and punctuation stripping are applied to both sides."""
     assert eval_scorer.normalize("Consent, Object;") == "consent object"
     assert eval_scorer.claim_matches("object certain", "Object  certain.")
 
 
 def test_scorer_fraction_counts_matched_claims() -> None:
-    """The fraction is the matched claims over the total claims."""
     fraction = eval_scorer.claim_fraction(
         ["consent", "object", "cause"], "The consent and the object are required."
     )
@@ -515,7 +490,6 @@ def test_scorer_fraction_counts_matched_claims() -> None:
 
 
 def test_split_sentences_is_the_one_splitter() -> None:
-    """Sentences end at a terminator plus a capital, and are stripped."""
     text = "Article 2 applies.  It takes effect after publication.\n\nIs it retroactive?"
     assert eval_scorer.split_sentences(text) == [
         "Article 2 applies.",
@@ -526,7 +500,6 @@ def test_split_sentences_is_the_one_splitter() -> None:
 
 
 def test_citation_markers_expand_a_range() -> None:
-    """A range marker names every number in the range, in order."""
     assert eval_scorer.citation_markers("a [3] b") == [3]
     assert eval_scorer.citation_markers("a [1-3] b") == [1, 2, 3]
     assert eval_scorer.citation_markers("a [3-1] b") == [1, 2, 3]
@@ -535,14 +508,12 @@ def test_citation_markers_expand_a_range() -> None:
 
 
 def test_strip_citation_markers_leaves_the_proposition() -> None:
-    """The marker is removed and the words of the sentence stay."""
     stripped = eval_scorer.strip_citation_markers("A sentence [2] with a marker [1-3].")
     assert "[" not in stripped and "]" not in stripped
     assert "A sentence" in stripped and "with a marker" in stripped
 
 
 def test_split_citation_claims_attaches_each_marker_to_its_sentence() -> None:
-    """One claim per marker, with the markers stripped from the sentence."""
     claims = eval_scorer.split_citation_claims(
         "Article 2 applies [3]. It is not retroactive [1-2]. No marker here."
     )
@@ -590,7 +561,6 @@ def test_mrr_uses_the_first_gold_hit() -> None:
 
 
 def test_retrieval_aggregates_report_per_category_and_overall() -> None:
-    """The aggregate carries the overall numbers and the per-category ones."""
     rows = [
         _retrieval_row("q1", "direct-lookup", ["a", "b"], ["a"]),
         _retrieval_row("q2", "direct-lookup", ["x", "y"], ["x"]),
@@ -604,7 +574,6 @@ def test_retrieval_aggregates_report_per_category_and_overall() -> None:
 
 
 def test_unanswerable_rows_are_excluded_from_the_retrieval_aggregate() -> None:
-    """A row with no gold set is EXCLUDED, not scored as zero."""
     rows = [
         _retrieval_row("q1", "direct-lookup", ["a"], ["a"]),
         _retrieval_row("q2", "direct-lookup", ["b", "c"], []),
@@ -625,11 +594,6 @@ def test_percentile_is_the_linear_interpolation() -> None:
 
 
 def test_judge_payload_carries_no_arm() -> None:
-    """The judge is BLINDED: its payload has no arm and no arm slot.
-
-    The blinding is mechanical: the payload function's signature does not
-    accept an arm, and the payload has three keys.
-    """
     payload = eval_judge.judge_payload("a claim", "the evidence")
     assert set(payload) == {"claim", "evidence", "judge_prompt_version"}
     assert "arm" not in payload
@@ -638,7 +602,6 @@ def test_judge_payload_carries_no_arm() -> None:
 
 
 def test_judge_prompt_names_no_arm() -> None:
-    """The rendered prompt does not leak an arm label."""
     rendered = eval_judge.render_judge_prompt("a claim", "the evidence")
     lowered = rendered.lower()
     assert "tuklas" not in lowered
@@ -647,7 +610,6 @@ def test_judge_prompt_names_no_arm() -> None:
 
 
 def test_judge_prompt_is_versioned() -> None:
-    """The prompt carries a version, and the payload reports it."""
     assert eval_judge.JUDGE_PROMPT_VERSION
     payload = eval_judge.judge_payload("a claim", "the evidence")
     assert payload["judge_prompt_version"] == eval_judge.JUDGE_PROMPT_VERSION
@@ -663,7 +625,6 @@ def test_judge_parses_only_a_leading_zero_or_one() -> None:
 
 
 def test_judge_splits_claims_deterministically() -> None:
-    """The same answer is split the same way every time."""
     answer = "The consent of the parties is required. The object must be certain. Yes."
     claims = eval_judge.split_claims(answer)
     assert claims == eval_judge.split_claims(answer)
@@ -685,7 +646,6 @@ def test_judge_scores_a_claim_against_the_cited_evidence() -> None:
 
 
 def test_judge_gives_an_answer_with_no_evidence_zero() -> None:
-    """An answer that cites nothing cannot be faithful."""
     judge = eval_judge.CannedJudge()
     score, judged, _ = eval_judge.judge_answer(
         judge, "The consent of the parties is required.", {}, []
@@ -695,13 +655,6 @@ def test_judge_gives_an_answer_with_no_evidence_zero() -> None:
 
 
 def test_the_batched_judge_prompt_names_no_arm() -> None:
-    """The batched prompt is blinded exactly like the single-claim one.
-
-    The batched prompt is a DIFFERENT prompt, so it needs its own blinding
-    assertion: a prompt that leaked an arm label would be a blinded judge
-    that is not blinded, and the leak would be in the prompt the runs
-    actually use.
-    """
     rendered = eval_judge.render_batch_judge_prompt(
         ["a claim", "another claim"], "the evidence"
     )
@@ -712,19 +665,11 @@ def test_the_batched_judge_prompt_names_no_arm() -> None:
 
 
 def test_the_batched_judge_prompt_is_versioned_separately() -> None:
-    """The batched prompt has its OWN version.
-
-    A faithfulness score produced by the batched prompt is not comparable
-    with one produced by the single-claim prompt: they are two
-    instruments. A single version for both would let a report compare
-    them without saying so.
-    """
     assert eval_judge.JUDGE_BATCH_PROMPT_VERSION
     assert eval_judge.JUDGE_BATCH_PROMPT_VERSION != eval_judge.JUDGE_PROMPT_VERSION
 
 
 def test_the_batched_judge_parses_per_claim_verdicts() -> None:
-    """One answer carries one verdict per claim, in the order asked."""
     text = "1 1\n2 0\n3 1"
     assert eval_judge.parse_batch_verdicts(text, 3) == [1, 0, 1]
 
@@ -785,15 +730,6 @@ def test_the_batched_judge_scores_zero_when_the_backend_fails() -> None:
 def test_the_runner_refuses_a_config_that_names_a_different_judge(
     corpus: Any,
 ) -> None:
-    """A config naming a judge prompt the run does not use is REFUSED.
-
-    The config's ``judge_prompt_version`` is what the run was asked to
-    use; the judge's own version is what it USED. Recording one while
-    using the other would make two scores look comparable when they came
-    from two instruments, and the run's own record is what a reader trusts
-    to describe its numbers. So the contradiction is a loud failure, not
-    a mismatch to note.
-    """
     from apps.api.agent.graph import StubGenerator
     from apps.api.evaluation.runner import Runner
 
@@ -816,7 +752,6 @@ def test_the_runner_refuses_a_config_that_names_a_different_judge(
 
 
 def test_judge_answer_uses_the_batched_path_when_the_judge_has_one() -> None:
-    """judge_answer asks a batching judge for all the claims at once."""
 
     class _BatchOnlyJudge:
         prompt_version = "test-batch"
@@ -854,7 +789,6 @@ def test_spot_check_sample_is_stratified_and_at_least_ten() -> None:
 
 
 def test_spot_check_disagreement_is_computed_per_claim() -> None:
-    """The disagreement is the fraction of claims that differ."""
     assert eval_judge.spot_check_disagreement([1, 0, 1], [1, 0, 1]) == 0.0
     assert eval_judge.spot_check_disagreement([1, 0, 1, 0], [1, 1, 1, 0]) == pytest.approx(0.25)
     with pytest.raises(ValueError):
@@ -862,7 +796,6 @@ def test_spot_check_disagreement_is_computed_per_claim() -> None:
 
 
 def test_the_fixture_config_is_valid() -> None:
-    """The committed fixture config passes the checker."""
     payload = json.loads(FIXTURE_CONFIG.read_text(encoding="utf-8"))
     violations, config_id = eval_config.check_run_config(payload)
     assert violations == []
@@ -870,7 +803,6 @@ def test_the_fixture_config_is_valid() -> None:
 
 
 def test_the_config_id_is_derived_from_the_content() -> None:
-    """The same config yields the same id; a change yields a different one."""
     payload = json.loads(FIXTURE_CONFIG.read_text(encoding="utf-8"))
     first = eval_config.derive_config_id(payload)
     assert first == eval_config.derive_config_id(dict(payload))
@@ -880,7 +812,6 @@ def test_the_config_id_is_derived_from_the_content() -> None:
 
 
 def test_the_config_checker_rejects_a_parity_violation() -> None:
-    """Arms that disagree on the model are an INVALID run."""
     payload = json.loads(FIXTURE_CONFIG.read_text(encoding="utf-8"))
     payload["arms"]["vector"]["model"] = "some-other-model"
     payload.pop("config_id", None)
@@ -999,7 +930,6 @@ def _smoke_dataset() -> dataset_module.Dataset:
 
 
 def _smoke_runner(corpus: Any) -> Any:
-    """A runner over the synthetic corpus, with the stub generator."""
     from apps.api.agent.graph import StubGenerator
     from apps.api.evaluation.runner import Runner
 
@@ -1045,7 +975,6 @@ def test_the_smoke_run_completes_and_persists(corpus: Any) -> None:
 
 
 def test_the_smoke_run_records_the_judge_scores(corpus: Any) -> None:
-    """The judge scores are present on the rows that have claims."""
     runner = _smoke_runner(corpus)
     outcome = runner.run(_smoke_dataset())
     loaded = eval_store.load_evaluation(corpus["db_path"], outcome["evaluation_id"])
@@ -1112,7 +1041,6 @@ def test_the_dense_arm_gate_cannot_fail_lexically(corpus: Any) -> None:
 
 
 def test_the_smoke_run_reports_the_arms_separately(corpus: Any) -> None:
-    """The aggregates carry both arms, and no verdict between them."""
     runner = _smoke_runner(corpus)
     outcome = runner.run(_smoke_dataset())
     aggregates = outcome["aggregates"]
@@ -1143,12 +1071,10 @@ def test_the_smoke_run_is_reproducible(corpus: Any) -> None:
 
 @pytest.fixture
 def client(corpus: Any) -> TestClient:
-    """A test client bound to the fixture's temporary database."""
     return TestClient(create_app(db_path=corpus["db_path"]))
 
 
 def _valid_body() -> dict[str, Any]:
-    """A valid evaluation request body."""
     payload: dict[str, Any] = json.loads(FIXTURE_CONFIG.read_text(encoding="utf-8"))
     payload.pop("config_id", None)
     return payload
@@ -1214,12 +1140,6 @@ def test_get_evaluation_answers_404_for_an_unknown_id(client: TestClient) -> Non
 def test_post_evaluation_rejects_a_run_that_names_only_some_arms(
     client: TestClient,
 ) -> None:
-    """A run must name EVERY arm, not a subset of them.
-
-    A run that named one arm would produce one arm's numbers and be read
-    as a comparison, which is the thing the spec forbids: both arms, or
-    neither.
-    """
     body = _valid_body()
     body["arms"].pop("vector")
     response = client.post("/v1/evaluations", json=body)
@@ -1433,7 +1353,6 @@ def test_the_report_states_the_asymmetry_and_claims_no_verdict() -> None:
 
 
 def test_the_report_names_the_run_and_its_config() -> None:
-    """The report names n, the seed, the model, the judge version."""
     text = eval_report.render_report(
         evaluation_id="eval_test",
         config=_valid_body(),
