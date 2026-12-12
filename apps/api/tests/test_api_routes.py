@@ -83,7 +83,6 @@ _ARTICLES: list[tuple[str, str]] = [
 
 
 def _write_pdf(path: Path) -> None:
-    """The synthetic statute: one page per article, a heading and a body."""
     fitz = _fitz()
     doc = fitz.open()
     for heading, body in _ARTICLES:
@@ -134,7 +133,6 @@ def corpus(tmp_path_factory: pytest.TempPathFactory) -> Any:
 
 @pytest.fixture
 def client(corpus: Any) -> TestClient:
-    """A test client bound to the fixture's temporary database."""
     return TestClient(create_app(db_path=corpus["db_path"]))
 
 
@@ -156,14 +154,6 @@ def _model_free_generator(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _parse_sse(body: str) -> list[tuple[str, dict[str, Any]]]:
-    """The SSE frames of a response body as (event name, payload) pairs.
-
-    The parser is strict on purpose: it reads the ``event:`` line and the
-    ``data:`` line of each frame, and it FAILS on a frame the contract does
-    not describe (a missing event name, a missing data line, a data line that
-    is not one JSON object). A lenient parser would let a malformed frame
-    pass the test that is supposed to pin the wire format.
-    """
     frames: list[tuple[str, dict[str, Any]]] = []
     for block in body.split("\n\n"):
         if not block.strip():
@@ -193,7 +183,6 @@ def _parse_sse(body: str) -> list[tuple[str, dict[str, Any]]]:
 
 
 def _assert_error_body(body: Any, code: str) -> None:
-    """The frozen error body: exactly {error: {code, message, details}}."""
     assert isinstance(body, dict), f"the error body is not an object: {body!r}"
     assert set(body.keys()) == {"error"}, f"the error body has extra keys: {body!r}"
     payload = body["error"]
@@ -562,29 +551,12 @@ def test_ask_stream_event_order_is_frozen(client: TestClient, corpus: Any) -> No
 def test_ask_stream_rejects_a_batch_replay_implementation(
     client: TestClient, corpus: Any
 ) -> None:
-    """The order test must FAIL against a batch/replay implementation.
-
-    A batch implementation runs the whole agent first and then replays the
-    trace. It produces the SAME SET of events in the SAME order, so a
-    membership (or even an order) assertion over the finished body cannot
-    tell the two apart. What tells them apart is WHEN the frames leave the
-    server.
-
-    So the check is stated as a function here, and applied to BOTH bodies:
-    the route's own (streaming) body and a batch/replay body written for
-    this test. The check must ACCEPT the first and REJECT the second.
-
-    If the check ever stops rejecting the batch body, the order test is
-    asserting something a replay would also satisfy, and the contract test
-    has stopped discriminating.
-    """
     from apps.api.agent import ask as ask_module
     from apps.api.api import routes as routes_module
 
     def batch_body(
         document_id: str, question: str, max_iterations: int, db_path: str
     ) -> Any:
-        """A batch/replay body: collect every event, then emit them."""
         events = list(
             ask_module.iter_sse_events(
                 document_id,
@@ -596,11 +568,6 @@ def test_ask_stream_rejects_a_batch_replay_implementation(
         return [routes_module._sse_frame(event) for event in events]
 
     def streamed_before_the_tools_ran(body: Any) -> bool:
-        """True when the first frame was produced before any tool ran.
-
-        The tools are counted by wrapping the search tool, so the count says
-        whether the graph had already executed when the first frame left.
-        """
         from apps.api.agent import graph as graph_module
 
         calls: list[str] = []
@@ -678,11 +645,6 @@ def test_ask_stream_error_is_terminal(client: TestClient) -> None:
 def test_ask_stream_bad_body_is_422_not_an_sse_error(
     client: TestClient, corpus: Any
 ) -> None:
-    """A bad body is a RESPONSE, not an SSE error event.
-
-    The request never reached a run, so there is no run to report an error
-    about: the ``error`` event is for a failure DURING the run.
-    """
     response = client.post(
         "/v1/ask/stream",
         json={
