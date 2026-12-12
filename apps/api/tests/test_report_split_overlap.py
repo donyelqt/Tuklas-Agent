@@ -26,17 +26,11 @@ from apps.api.evaluation import dataset as dataset_module
 from apps.api.evaluation import report as eval_report
 from apps.api.evaluation import run_eval
 
-#: The frozen splits' true overlap: the properties of the committed
-#: ``data/datasets/v1/{dev,test}.json``, measured, not chosen.
 SHARED = 9
 TEST_DISTINCT = 53
 DEV_DISTINCT = 30
 TEST_QUESTIONS_CONTAINED = 5
 
-#: What the dev report printed before the fix: ``gold_overlap(dev, dev)``
-#: says the "shared" golds are the dev split's own 30, that they are 100% of
-#: the "test" split's golds, and that 23 "test" questions are contained in
-#: the dev split. None of these is a fact about the pair.
 SELF_COMPARISON_SHARED = 30
 SELF_COMPARISON_CONTAINED = 23
 
@@ -60,8 +54,6 @@ def test_the_published_overlap_is_the_dev_test_pair() -> None:
     assert len(overlap["test_questions_fully_contained_in_dev"]) == TEST_QUESTIONS_CONTAINED
     assert f"{overlap['shared_fraction_of_test_golds']:.1%}" == "17.0%"
     assert f"{overlap['shared_fraction_of_dev_golds']:.1%}" == "30.0%"
-    # And it is NOT the comparison of the split against itself, which is
-    # what the dev report used to publish.
     assert overlap["n_shared_gold_nodes"] != SELF_COMPARISON_SHARED
     assert len(overlap["test_questions_fully_contained_in_dev"]) != SELF_COMPARISON_CONTAINED
     assert overlap["shared_fraction_of_test_golds"] != 1.0
@@ -79,7 +71,6 @@ def test_the_same_pair_is_measured_whichever_split_is_rendered() -> None:
     assert shared_note in test_text
     assert f"{TEST_QUESTIONS_CONTAINED} test question(s) have their ENTIRE gold set" in dev_text
     assert f"{TEST_QUESTIONS_CONTAINED} test question(s) have their ENTIRE gold set" in test_text
-    # The self-comparison's numbers are gone from the dev report.
     assert "100.0%" not in dev_text
     assert f"SHARE {SELF_COMPARISON_SHARED} " not in dev_text
     assert f"{SELF_COMPARISON_CONTAINED} test question(s)" not in dev_text
@@ -90,9 +81,6 @@ def test_the_header_is_the_rendered_splits_own_effective_n() -> None:
     test_text = _flat(_render(dev=False))
     assert f"n distinct golds : {DEV_DISTINCT} (" in dev_text
     assert f"n distinct golds : {TEST_DISTINCT} (" in test_text
-    # The trap: the dev report must NOT claim the test split's 53 in its
-    # own header, which is what reading the count out of the overlap dict
-    # (whose per-split fields are the PAIR's) would make it do.
     assert f"n distinct golds : {TEST_DISTINCT} (" not in dev_text
 
 
