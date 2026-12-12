@@ -64,7 +64,6 @@ CHROME_CANDIDATES = [
 
 
 def find_chrome() -> str:
-    """The browser to drive, or a hard failure naming what was looked for."""
     for candidate in CHROME_CANDIDATES:
         if os.path.exists(candidate):
             return candidate
@@ -74,12 +73,6 @@ def find_chrome() -> str:
 
 
 class Cdp:
-    """A minimal DevTools Protocol client over a WebSocket.
-
-    The protocol is request/response over one socket. The browser also
-    sends unsolicited events, which are skipped, so one outstanding
-    command at a time is enough.
-    """
 
     def __init__(self) -> None:
         self._ws: websockets.ClientConnection | None = None
@@ -109,7 +102,6 @@ class Cdp:
 
 
 async def evaluate(cdp: Cdp, expression: str, await_promise: bool = False) -> object:
-    """Run a JS expression in the page and return its JSON value."""
     result = await cdp.send(
         "Runtime.evaluate",
         {
@@ -126,7 +118,6 @@ async def evaluate(cdp: Cdp, expression: str, await_promise: bool = False) -> ob
 async def wait_for(
     cdp: Cdp, expression: str, timeout: float = 20.0, label: str = "condition"
 ) -> None:
-    """Poll a JS expression until it is truthy, or fail with what it was."""
     deadline = time.monotonic() + timeout
     last: object = None
     while time.monotonic() < deadline:
@@ -196,7 +187,6 @@ STATES: dict[str, str] = {
 
 
 async def wait_for_target(port: int, timeout: float = 30.0) -> str:
-    """Wait for Chrome's debugger and return the page's WebSocket URL."""
     deadline = time.monotonic() + timeout
     last_error = ""
     while time.monotonic() < deadline:
@@ -216,12 +206,6 @@ async def wait_for_target(port: int, timeout: float = 30.0) -> str:
 
 
 async def measure_rects(cdp: Cdp, args: argparse.Namespace, state: str) -> dict[str, list[int]]:
-    """Measure the on-screen rectangle of each added element.
-
-    The rectangle is read from the live layout, so it is the truth about
-    where the new control actually landed, not an assumption about
-    where it should have landed.
-    """
     measured: dict[str, list[int]] = {}
     for selector in args.added_selector:
         rect = await evaluate(
@@ -251,7 +235,6 @@ async def measure_rects(cdp: Cdp, args: argparse.Namespace, state: str) -> dict[
 
 
 async def capture_state(cdp: Cdp, args: argparse.Namespace, state: str) -> None:
-    """Load the page, put it into the state, and write the PNG."""
     if state not in STATES:
         raise SystemExit(f"shoot.py: unknown state {state!r}. Known: {sorted(STATES)}")
     await cdp.send("Page.enable")
@@ -324,7 +307,6 @@ async def capture_state(cdp: Cdp, args: argparse.Namespace, state: str) -> None:
 
 
 async def run(args: argparse.Namespace) -> int:
-    """Capture every requested state and write the PNGs."""
     profile = tempfile.mkdtemp(prefix="parity-chrome-")
     chrome = find_chrome()
     process = subprocess.Popen(
