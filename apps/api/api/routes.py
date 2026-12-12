@@ -86,7 +86,6 @@ def _ensure_retrieval_indexes(db_path: str, document_id_or_slug: str) -> None:
             ).fetchone()[0]
         )
         if node_count == 0:
-            # Nothing to index. The retrieval call reports the empty tree.
             return
         tables = {
             str(entry["name"])
@@ -136,9 +135,6 @@ async def upload_document(
             while chunk := await file.read(1024 * 1024):
                 tmp.write(chunk)
         uploaded = service.ingest_pdf(tmp_path, slug=slug, db_path=db_path)
-        # architecture.md §2: retrieval must never be imported by ingestion/,
-        # so the product wiring point is here — build per-document indexes on
-        # every successful upload (idempotent).
         retrieval_index.build_indexes(db_path, uploaded.id)
         return uploaded
     except errors.ApiError as err:
@@ -192,11 +188,6 @@ def get_document_tree(
         return _error_response(err)
 
 
-# ---------------------------------------------------------------------------
-# §3 Retrieval & asking
-# ---------------------------------------------------------------------------
-
-
 def _search_hit(hit: ScoredNode) -> schemas.SearchHit:
     """One retrieval hit as the frozen response shape (api.md §3).
 
@@ -239,9 +230,6 @@ def search(
     except errors.ApiError as err:
         return _error_response(err)
     except ValueError as err:
-        # The retrieval tool's own bound check (retrieval.md §5). It is
-        # reached only if the request model and the tool's bound ever
-        # disagree, and a bad value is a bad body either way.
         return _error_response(errors.validation_error(str(err)))
     return schemas.SearchResponse(
         hits=[_search_hit(hit) for hit in hits],
@@ -340,8 +328,6 @@ def ask_stream(
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",
-            # The proxy must not buffer the stream: a buffered response
-            # arrives all at once, and the streamed steps are the point.
             "X-Accel-Buffering": "no",
         },
     )
@@ -425,26 +411,13 @@ def get_node_source(
     )
 
 
-# ---------------------------------------------------------------------------
-# §4 Evaluation
-# ---------------------------------------------------------------------------
-
-
-#: The dataset snapshots the API can run (evaluation.md §1: the committed
-#: split files under ``data/datasets/v1/``). A snapshot that is not one of
-#: these is a 422 (api.md §4: "422 (unknown snapshot, arm mismatch,
-#: temperature != 0)").
 EVAL_SNAPSHOTS: dict[str, str] = {
     "v1-dev": "dev",
     "v1-test": "test",
 }
 
-#: The dataset directory, relative to the repo root.
 EVAL_DATASET_DIR = "data/datasets/v1"
 
-#: The arms the framework knows (api.md §4: "tuklas" | "vector"). The two
-#: are the experiment's whole point: the vectorless arm and the quarantined
-#: dense baseline.
 EVAL_ARMS: tuple[str, ...] = ("tuklas", "vector")
 
 
@@ -563,9 +536,6 @@ def create_evaluation(
         runner = eval_runner.Runner(db_path, dataset.questions[0].document, run_config)
         outcome = runner.run(dataset, evaluation_id=evaluation_id)
     except Exception:
-        # The contract's code for a runner crash (api.md §4: "500 EVAL_FAILED
-        # (runner crash)"). The exception is logged, not returned: the
-        # details of an internal fault must not leak (api.md §1).
         _LOG.exception("the evaluation runner failed")
         return _error_response(
             errors.ApiError("EVAL_FAILED", "the evaluation run failed", 500, {})
