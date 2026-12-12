@@ -46,11 +46,6 @@ _WHITESPACE_RE = re.compile(r"\s+")
 
 
 def normalize(text: str) -> str:
-    """Case-fold, strip punctuation, collapse whitespace.
-
-    The normalization is the same for the claim and for the haystack, so a
-    comparison is never decided by the casing of one side.
-    """
     folded = text.casefold()
     without_punctuation = _PUNCTUATION_RE.sub(" ", folded)
     return _WHITESPACE_RE.sub(" ", without_punctuation).strip()
@@ -70,11 +65,6 @@ def token_set_ratio(claim: str, haystack: str) -> float:
 
 
 def claim_matches(claim: str, haystack: str, *, threshold: int = DEFAULT_FUZZY_THRESHOLD) -> bool:
-    """True when ``claim`` is matched by ``haystack``.
-
-    The substring rule is checked on the NORMALIZED forms, so punctuation
-    and casing cannot decide the match.
-    """
     normalized_claim = normalize(claim)
     if not normalized_claim:
         return False
@@ -87,7 +77,6 @@ def claim_matches(claim: str, haystack: str, *, threshold: int = DEFAULT_FUZZY_T
 def matched_claims(
     claims: list[str], haystack: str, *, threshold: int = DEFAULT_FUZZY_THRESHOLD
 ) -> list[str]:
-    """The claims of ``claims`` that ``haystack`` matches, in order."""
     return [claim for claim in claims if claim_matches(claim, haystack, threshold=threshold)]
 
 
@@ -157,22 +146,10 @@ def citation_markers(text: str) -> list[int]:
 
 
 def strip_citation_markers(text: str) -> str:
-    """The text with every citation marker removed."""
     return _MARKER_RE.sub(" ", text).strip()
 
 
 def split_citation_claims(answer_markdown: str) -> list[CitationClaim]:
-    """The (marker, sentence) pairs of an answer's citation claims.
-
-    A sentence with NO marker is not a citation claim: it makes no
-    assertion about any node, so there is nothing to check. A sentence
-    with markers is a claim about each node it names.
-
-    The markers are stripped from the sentence before it is returned: the
-    marker is the reference, not part of the proposition, and leaving it
-    in would let the checker's comparison be helped by the very number it
-    is supposed to be checking.
-    """
     claims: list[CitationClaim] = []
     for sentence in split_sentences(answer_markdown):
         markers = citation_markers(sentence)
@@ -191,18 +168,6 @@ def split_citation_claims(answer_markdown: str) -> list[CitationClaim]:
 def citation_supports(
     sentence: str, node_text: str, *, threshold: int = DEFAULT_FUZZY_THRESHOLD
 ) -> bool:
-    """Whether a node's text supports the sentence that cites it.
-
-    The rule is the SHARED scorer's rule, at the shared threshold: the
-    sentence is matched by the node's text when the normalized sentence is
-    a substring of the normalized node text, or when the RapidFuzz
-    ``token_set_ratio`` between them is at least the threshold.
-
-    The check is MECHANICAL and ARM-BLIND: it sees a sentence and a node's
-    text, and it cannot tell which arm produced them. It is therefore the
-    half of the citation metric that does not depend on a model, and it is
-    the half that can be reproduced exactly.
-    """
     if not node_text.strip():
         return False
     return claim_matches(sentence, node_text, threshold=threshold)
