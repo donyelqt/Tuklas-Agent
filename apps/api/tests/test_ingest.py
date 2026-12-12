@@ -49,11 +49,6 @@ def _fitz() -> ModuleType:
     return cast(ModuleType, fitz)
 
 
-# ---------------------------------------------------------------------------
-# Synthetic PDF fixtures (built with PyMuPDF, no network)
-# ---------------------------------------------------------------------------
-
-
 def _write_pdf(path: Path, pages: list[str], *, encrypt: bool = False) -> None:
     fitz = _fitz()
     doc = fitz.open()
@@ -69,7 +64,6 @@ def _write_pdf(path: Path, pages: list[str], *, encrypt: bool = False) -> None:
 
 
 def _heading_pdf_text(page_no: int) -> str:
-    # ≥ 1 heading-shaped line per page so parse_confidence stays high.
     return f"CHAPTER {page_no}\n\nArt. {100 + page_no}. Provision text for page {page_no}. " * 3
 
 
@@ -89,7 +83,6 @@ def encrypted_pdf(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def mostly_empty_pdf(tmp_path: Path) -> Path:
-    # 4 pages, 2 empty → empty ratio 0.5 > 0.30 → OCR_REQUIRED.
     path = tmp_path / "mostly-empty.pdf"
     _write_pdf(
         path,
@@ -100,7 +93,6 @@ def mostly_empty_pdf(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def flat_pdf(tmp_path: Path) -> Path:
-    # Prose-only pages: no heading-shaped lines → parse_confidence < 0.5 → flat fallback.
     path = tmp_path / "flat.pdf"
     prose = (
         "This document contains running prose only. No chapter, article, section, "
@@ -127,11 +119,6 @@ def _flatten(tree: dict) -> list[dict]:
     for child in tree.get("children") or []:
         out.extend(_flatten(child))
     return out
-
-
-# ---------------------------------------------------------------------------
-# 1. Real statutes end-to-end
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -164,11 +151,6 @@ def test_ingest_real_statutes_end_to_end(
 
     detail = get_document(slug, db_path=str(db_path))
     assert detail.page_count == expected_pages
-
-
-# ---------------------------------------------------------------------------
-# 2. D1 invariants
-# ---------------------------------------------------------------------------
 
 
 def _ingest_civil_code(tmp_path: Path, name: str) -> Path:
@@ -217,15 +199,9 @@ def test_d1_invariants(tmp_path: Path) -> None:
         assert tokens[1] == "civil-code-public", f"token2 (slug) != slug: {node['id']}"
         assert tokens[2] == node["type"], f"token3 (type) != type: {node['id']}"
 
-    # Rebuild determinism: same file into a second tmp db → identical sorted id list.
     db_path2 = _ingest_civil_code(tmp_path, "d1b")
     ids_second = sorted(n["id"] for n in _fetch_all_nodes(db_path2))
     assert sorted(all_ids) == ids_second, "re-ingest must reproduce the id set exactly"
-
-
-# ---------------------------------------------------------------------------
-# 3. Flat fallback fixture
-# ---------------------------------------------------------------------------
 
 
 def test_flat_fallback_fixture(flat_pdf: Path, tmp_path: Path) -> None:
@@ -236,7 +212,6 @@ def test_flat_fallback_fixture(flat_pdf: Path, tmp_path: Path) -> None:
     assert result.fallback is True
     assert 0.0 <= result.parse_confidence < 0.5
 
-    # Via full ingest so the stored tree is exercised too.
     ingest_pdf(str(flat_pdf), slug=slug, db_path=str(db_path))
     tree = get_tree(slug, depth=10, db_path=str(db_path))
     root = tree.root.model_dump()
@@ -248,14 +223,8 @@ def test_flat_fallback_fixture(flat_pdf: Path, tmp_path: Path) -> None:
     for node in page_nodes:
         assert node["type"] == "page", f"flat fallback must contain only page nodes: {node['id']}"
 
-    # page node ids: node_<slug>_page_<n>
     for index, node in enumerate(page_nodes, start=1):
         assert node["id"] == f"node_{slug}_page_{index}"
-
-
-# ---------------------------------------------------------------------------
-# 4. Error matrix (api.md §1)
-# ---------------------------------------------------------------------------
 
 
 def _expect_api_error(exc_info: pytest.ExceptionInfo[ApiError], code: str, status: int) -> None:
@@ -269,12 +238,10 @@ def test_error_matrix_duplicate_and_slug_conflicts(synthetic_pdf: Path, tmp_path
     db_path = tmp_path / "errors.db"
     ingest_pdf(str(synthetic_pdf), slug="matrix-doc", db_path=str(db_path))
 
-    # Identical bytes re-upload → 409 CONFLICT.
     with pytest.raises(ApiError) as exc_info:
         ingest_pdf(str(synthetic_pdf), slug="matrix-doc", db_path=str(db_path))
     _expect_api_error(exc_info, "CONFLICT", 409)
 
-    # Different bytes, same slug → 409 CONFLICT.
     other = tmp_path / "other.pdf"
     _write_pdf(other, [_heading_pdf_text(9) for _ in range(3)])
     with pytest.raises(ApiError) as exc_info:
@@ -289,7 +256,6 @@ def test_error_matrix_encrypted(encrypted_pdf: Path, tmp_path: Path) -> None:
 
 
 def test_error_matrix_ocr_required(mostly_empty_pdf: Path, tmp_path: Path) -> None:
-    # Empty ratio 0.5 (2/4 pages empty) > 0.30 → OCR_REQUIRED 422.
     with pytest.raises(ApiError) as exc_info:
         ingest_pdf(str(mostly_empty_pdf), slug="empty-doc", db_path=str(tmp_path / "empty.db"))
     _expect_api_error(exc_info, "OCR_REQUIRED", 422)
@@ -305,11 +271,6 @@ def test_error_matrix_not_found(tmp_path: Path) -> None:
     with pytest.raises(ApiError) as exc_info:
         get_document("doc_doesnotexist", db_path=str(tmp_path / "nf.db"))
     _expect_api_error(exc_info, "NOT_FOUND", 404)
-
-
-# ---------------------------------------------------------------------------
-# 5. API route contract
-# ---------------------------------------------------------------------------
 
 
 def test_api_routes_contract(synthetic_pdf: Path, tmp_path: Path) -> None:
@@ -331,7 +292,6 @@ def test_api_routes_contract(synthetic_pdf: Path, tmp_path: Path) -> None:
     assert body["id"].startswith("doc_")
     assert body["tree_root"]["type"] == "document"
 
-    # Duplicate upload → 409 CONFLICT with uniform error body.
     with synthetic_pdf.open("rb") as fh:
         dup = client.post(
             "/v1/documents",
@@ -371,11 +331,6 @@ def test_api_routes_contract(synthetic_pdf: Path, tmp_path: Path) -> None:
     assert bad_depth.json()["error"]["code"] == "VALIDATION_ERROR"
 
 
-# ---------------------------------------------------------------------------
-# 6. ids.py grammar
-# ---------------------------------------------------------------------------
-
-
 def test_ids_grammar() -> None:
     assert ids.slugify("Civil Code (R.A. 386)") == "civil-code-r-a-386"
     assert ids.canonical_locator("2000(a)") == "2000-a"
@@ -386,11 +341,9 @@ def test_ids_grammar() -> None:
     assert ids.dedup_suffix(bare, 1) == bare
     assert ids.dedup_suffix(bare, 2) == bare + "_d2"
 
-    # Valid cases across types.
     assert ids.node_id("usc-title-11", "document", None) == "node_usc-title-11_document"
     assert ids.node_id("a", "page", "12") == "node_a_page_12"
 
-    # Charset violations raise ValueError.
     with pytest.raises(ValueError):
         ids.node_id("Bad_Slug", "chapter", "1")
     with pytest.raises(ValueError):
@@ -401,7 +354,7 @@ def test_ids_grammar() -> None:
         ids.node_id("ok-slug", "chapter", None)
     with pytest.raises(ValueError):
         ids.node_id("ok-slug", "document", "extra")
-    assert ids.slugify("!!!") == ""  # empty result: the CALLER (service) raises 422
+    assert ids.slugify("!!!") == ""
 
 
 def test_error_matrix_oversize_page_gate(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -416,7 +369,7 @@ def test_error_matrix_oversize_page_gate(monkeypatch: pytest.MonkeyPatch, tmp_pa
 
     monkeypatch.setattr(parser, "extract_pages", lambda _path: ["page"] * 501)
     tiny = tmp_path / "tiny.pdf"
-    tiny.write_bytes(b"%PDF-1.4 stub")  # never opened: extract_pages is stubbed
+    tiny.write_bytes(b"%PDF-1.4 stub")
     with pytest.raises(ApiError) as exc_info:
         ingest_pdf(str(tiny), slug="oversize-doc", db_path=str(tmp_path / "big.db"))
     _expect_api_error(exc_info, "VALIDATION_ERROR", 422)
@@ -436,7 +389,6 @@ def test_parser_ignores_marginal_notes() -> None:
     """
     from apps.api.ingestion import parser
 
-    # The marginal notes the Civil Code actually prints: not headings.
     for note in (
         "article 765. (n)",
         "article 895. (n)",
@@ -448,8 +400,6 @@ def test_parser_ignores_marginal_notes() -> None:
             f"{note!r} is a marginal note and must not become a heading"
         )
 
-    # A real provision, even one that ends in a parenthesised marker, IS a
-    # heading. This is the false-positive side of the rule.
     for real in (
         "Article 1320. An acceptance may be express or implied. (n)",
         "Article 1318. There is no contract unless the following requisites concur:",
