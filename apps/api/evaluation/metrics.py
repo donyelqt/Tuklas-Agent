@@ -39,11 +39,6 @@ MRR_CUTOFF = 10
 
 @dataclass(frozen=True)
 class RetrievalRow:
-    """One question, one arm: what was retrieved, and the gold set.
-
-    This is the row the runner writes to ``retrieval_runs`` and the row the
-    retrieval metrics are computed over.
-    """
 
     question_id: str
     arm: str
@@ -98,22 +93,12 @@ class RetrievalRow:
         return 0.0 if rank is None else 1.0 / rank
 
     def gold_hit(self, k: int = PRIMARY_K) -> bool:
-        """True when at least one gold node is in the top-``k``."""
         gold = set(self.gold_node_ids)
         return any(node_id in gold for node_id in self.retrieved_node_ids[:k])
 
 
 @dataclass(frozen=True)
 class GenerationRow:
-    """One question, one arm: the answer and how it was scored.
-
-    The arm label is carried as a field for JOINING, and for nothing
-    else: the generation metrics are computed from these rows WITHOUT it,
-    and the judge never receives it. A row that knew its arm could still
-    not leak it into a score, because no metric function reads the field
-    — the aggregation is per-arm by CONSTRUCTION (the runner filters the
-    rows before it aggregates), not by the metric looking at the label.
-    """
 
     question_id: str
     arm: str
@@ -131,7 +116,6 @@ class GenerationRow:
 
 @dataclass(frozen=True)
 class SystemRow:
-    """One question, one arm: the measured cost of the ask."""
 
     question_id: str
     arm: str
@@ -177,13 +161,6 @@ def retrieval_aggregates(
     *,
     k_values: Sequence[int] = DEFAULT_K_VALUES,
 ) -> dict[str, Any]:
-    """The retrieval aggregate: overall and per category.
-
-    The overall numbers are macro-averaged over the rows that have a gold
-    set. The per-category numbers are computed over each category's own
-    rows, so a category's average is the average of ITS questions and not
-    a share of the whole.
-    """
     materialised = list(rows)
     scored = [row for row in materialised if row.gold_node_ids]
 
