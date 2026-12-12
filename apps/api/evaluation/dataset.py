@@ -38,8 +38,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-#: The seven categories evaluation.md §2 declares. The split is stratified
-#: over exactly this set: every category is non-empty in BOTH splits.
 CATEGORIES: tuple[str, ...] = (
     "direct-lookup",
     "definition",
@@ -50,46 +48,25 @@ CATEGORIES: tuple[str, ...] = (
     "comparison",
 )
 
-#: The split sizes evaluation.md §1 freezes: 24 dev + 48 test = 72.
 DEV_SIZE = 24
 TEST_SIZE = 48
 TOTAL_SIZE = DEV_SIZE + TEST_SIZE
 
-#: The stratification floor evaluation.md §1 and §8 state: at least 3 dev
-#: and at least 6 test rows per category.
 MIN_PER_CATEGORY_DEV = 3
 MIN_PER_CATEGORY_TEST = 6
 
-#: The planted-unanswerable floor evaluation.md §8 states: at least 5 rows
-#: with ``answerable: false`` across the whole dataset.
 MIN_UNANSWERABLE = 5
 
-#: The split seed evaluation.md §1 pins. It is recorded in the dataset file
-#: and in every run's config, so a run can name the shuffle that produced
-#: the split it measured.
 SPLIT_SEED = 42
 
-#: The document slug every question in v1 is asked against. The corpus is
-#: the Civil Code of the Philippines (docs/CORPUS.md, D2).
 DOCUMENT_SLUG = "civil-code-public"
 
-#: The node-id prefix a question's golds must carry (evaluation.md §2: a
-#: question's golds must all start with ``node_{question.document}_``).
 GOLD_PREFIX = "node_"
 
-#: A question id: ``q013``. The dataset's own numbering.
 _QUESTION_ID_RE = re.compile(r"^q\d{3}$")
 
-#: A document slug: lowercase alphanumerics with single internal hyphens
-#: (architecture.md §3's slug rule). Used to reject a malformed slug
-#: before it reaches the database.
 _SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
-#: A content token: a lowercase alphanumeric run. The tokenization used by
-#: the corpus-absence check, and deliberately the same shape as the BM25
-#: tokenizer's INPUT (the BM25 index folds suffixes, so ``requirements`` is
-#: indexed as ``requirement``; the absence check folds the same way, so a
-#: word is absent only when its folded form is absent too).
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
 
 
@@ -303,11 +280,6 @@ def load_split(directory: str | Path, split: str) -> Dataset:
     return load_dataset(Path(directory) / f"{split}.json")
 
 
-# ---------------------------------------------------------------------------
-# Validation
-# ---------------------------------------------------------------------------
-
-
 def validate_split(dataset: Dataset, *, expected_size: int) -> None:
     """The per-split half of evaluation.md §8's checklist.
 
@@ -408,13 +380,6 @@ def gold_overlap(dev: Dataset, test: Dataset) -> dict[str, Any]:
     ]
     answerable = [question for question in test.questions if question.answerable]
     distinct = {gold for question in answerable for gold in question.gold_nodes}
-    # The DEV split's own effective sample size, beside the test split's.
-    # Both are properties of the split each is named for, so a caller that
-    # wants to state a share of the dev split's golds reads the DEV field
-    # and a caller that wants the test split's reads the TEST one. A single
-    # field cannot serve both: it holds one split's count, and a report that
-    # reads it under the other split's name prints the wrong split's number
-    # while the field name still reads as correct.
     dev_answerable = [question for question in dev.questions if question.answerable]
     dev_distinct = {gold for question in dev_answerable for gold in question.gold_nodes}
     return {
