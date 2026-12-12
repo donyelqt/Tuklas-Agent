@@ -26,7 +26,6 @@ class ApiError(Exception):
     details: dict[str, str] = field(default_factory=dict)
 
     def body(self) -> dict[str, object]:
-        """The uniform error body every endpoint returns on failure."""
         return {"error": {"code": self.code, "message": self.message, "details": self.details}}
 
 
