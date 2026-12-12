@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Vectorless quarantine + agent-thinness gate (CONSTRAINTS.md floor).
 
 Run from the repo root:  python scripts/check_no_vectors.py
@@ -36,30 +35,10 @@ import re
 import sys
 from pathlib import Path
 
-# CONSTRAINTS.md floor — do not weaken. Exact dotted paths per architecture.md §2.
 DENY_PRIMARY = {"sentence_transformers", "faiss", "chromadb", "qdrant_client", "pgvector"}
 
-#: The vector machinery the dense arm is built on (ADR-002: fastembed 0.9.0 +
-#: onnxruntime, 384-dim embeddings; numpy for the vector arithmetic).
-#:
-#: These three are NOT in CONSTRAINTS.md's named deny list, so this is a
-#: TIGHTENING of the floor, and a tightening is silent under the file's own
-#: rule ("Tightening is silent; loosening requires human approval").
-#:
-#: Why the tightening is the same rule and not a new one: the named deny list
-#: names the LIBRARIES, and it is the libraries that carry vector
-#: implementations, not the ban itself that is the intent. The intent is that
-#: the vectorless arm contains no vector machinery. A `fastembed` import in
-#: apps/api/retrieval/ is that machinery, whatever it is called. `numpy` is
-#: the same case one step removed: a dot product over two normalised vectors
-#: is a cosine similarity, and the existing grep rule for `cosine_similarity`
-#: cannot see it, because numpy spells it `np.dot(a, b) / (norm(a) * norm(b))`.
-#: So banning numpy in the quarantined directories closes the hole the grep
-#: rule leaves open, rather than introducing a new policy.
 VECTOR_MACHINERY = {"fastembed", "onnxruntime", "numpy"}
 
-#: The primary path. CONSTRAINTS.md names five directories; AGENTS.md names
-#: four. CONSTRAINTS.md is the binding file, so apps/api/api/ is included.
 QUARANTINE_DIRS = (
     "apps/api/ingestion/",
     "apps/api/retrieval/",
@@ -68,23 +47,16 @@ QUARANTINE_DIRS = (
     "apps/api/api/",
 )
 
-#: The dense baseline: the only place in the repository that may import the
-#: embedding runtime itself.
 DENSE_ARM_DIR = "experiments/vector/"
 
-#: The sole legal importer of experiments/vector/ (architecture.md sec 2).
 EVALUATION_DIR = "apps/api/evaluation/"
 
-#: The dotted module path of the quarantined dense baseline.
 EXPERIMENTS_VECTOR_MODULE = "experiments.vector"
 
 AGENT_THINNESS = {"sqlite3", "sqlalchemy", "apps.api.models"}
 
-#: `cosine_similarity` or a bare `cosine(` call. architecture.md sec 2 states
-#: the grep rule verbatim.
 COSINE_RE = re.compile(r"cosine_similarity|cosine\s*\(")
 
-#: A dynamic import that names a module in a string literal.
 DYNAMIC_IMPORT_RE = re.compile(
     r"""(?:import_module|__import__)\s*\(\s*["']([A-Za-z_][\w\.]*)["']"""
 )
@@ -206,8 +178,6 @@ def check_file(path: Path, rel: str) -> list[str]:
 
     for lineno, dotted in imports:
         if dotted.startswith("."):
-            # A relative import. It cannot name an absolute third-party
-            # package, so none of the absolute rules apply to it.
             continue
         root = _module_root(dotted)
 
@@ -257,9 +227,6 @@ def main() -> int:
     violations: list[str] = []
     scanned: set[Path] = set()
 
-    # One pass over the whole repository. The per-file rules are selected by
-    # path, so the same pass covers the primary path, the dense arm, the
-    # evaluation harness, and scripts/ alike.
     for path in iter_py_files(repo_root):
         scanned.add(path)
         rel = path.relative_to(repo_root).as_posix()
