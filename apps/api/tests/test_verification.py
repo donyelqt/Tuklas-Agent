@@ -42,11 +42,6 @@ ARTICLE_3 = verification.EvidenceNode(
 )
 
 
-# ---------------------------------------------------------------------------
-# Reading quantities
-# ---------------------------------------------------------------------------
-
-
 def test_numeric_mentions_reads_spelled_durations() -> None:
     """The Civil Code spells its numbers, and both words are read."""
     mentions = verification.numeric_mentions("after fifteen days")
@@ -80,11 +75,6 @@ def test_numeric_mentions_reads_scales_percent_and_currency() -> None:
     assert (symbol.value, symbol.unit) == (5.0, "percent")
 
 
-# ---------------------------------------------------------------------------
-# Comparing quantities
-# ---------------------------------------------------------------------------
-
-
 def test_numeric_mismatch_on_a_different_value() -> None:
     """The node states the same unit with a different number."""
     node = "Laws shall take effect after thirty days following publication."
@@ -111,11 +101,6 @@ def test_numeric_cross_unit_duration_mismatch() -> None:
 def test_numeric_check_is_undecided_without_a_node_quantity() -> None:
     """A node that states no quantity cannot contradict one."""
     assert verification.numeric_consistency("within 15 days", ARTICLE_3.text) == (0, 0)
-
-
-# ---------------------------------------------------------------------------
-# Quantities the node's own quantities cannot back
-# ---------------------------------------------------------------------------
 
 
 def test_numeric_unsupported_flags_a_family_the_node_never_states() -> None:
@@ -186,11 +171,6 @@ def test_verification_version_is_v3() -> None:
     assert verification.VERIFICATION_VERSION == "verification-v3"
 
 
-# ---------------------------------------------------------------------------
-# Article identifiers
-# ---------------------------------------------------------------------------
-
-
 def test_article_mismatch_when_the_cited_node_is_another_article() -> None:
     """The sentence names 1318 and the node it cites is 1319."""
     node = verification.EvidenceNode(
@@ -220,11 +200,6 @@ def test_article_check_is_undecided_without_a_name_on_either_side() -> None:
     assert verification.article_consistency("Article 2 provides the rule.", chapter) == (0, 0)
 
 
-# ---------------------------------------------------------------------------
-# Polarity
-# ---------------------------------------------------------------------------
-
-
 def test_polarity_mismatch_on_a_near_identical_opposite_sentence() -> None:
     """The negation changes the proposition, and the sentences otherwise agree."""
     node = "The debtor shall be liable for damages."
@@ -246,11 +221,6 @@ def test_is_negated_reads_contractions_and_plain_negations() -> None:
     assert verification.is_negated("Ignorance of the law excuses no one.")
     assert verification.is_negated("The rule doesn't apply.")
     assert not verification.is_negated("The debtor shall be liable.")
-
-
-# ---------------------------------------------------------------------------
-# The strict gate
-# ---------------------------------------------------------------------------
 
 
 def _cited(number: int, node: verification.EvidenceNode) -> dict[str, object]:
@@ -595,11 +565,6 @@ def test_dataclasses_are_frozen() -> None:
         mutable.numeric_checks = 9
 
 
-# ---------------------------------------------------------------------------
-# The wiring: the store column and the report section
-# ---------------------------------------------------------------------------
-
-
 def _verification_record() -> dict[str, object]:
     """One flat record, of the shape ``AnswerVerification.to_record`` yields."""
     return verification.verify_answer(
@@ -735,5 +700,4 @@ def test_report_emits_the_v2_verification_section() -> None:
     assert "answer_verified" in text
     assert "answer_semantic_uncertainty" in text
     assert "citations unreferenced" in text
-    # The LOWER BOUND caveat a reader must not be left to infer.
     assert "LOWER BOUND" in text
