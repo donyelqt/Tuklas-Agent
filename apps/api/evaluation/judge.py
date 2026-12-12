@@ -110,7 +110,6 @@ _HEADING_ONLY_RE = re.compile(r"^[A-Z][A-Za-z0-9 ,'()\-]{0,60}$")
 
 @dataclass(frozen=True)
 class JudgeVerdict:
-    """One judged claim and its score."""
 
     claim: str
     score: int
@@ -118,7 +117,6 @@ class JudgeVerdict:
 
 
 class Judge(Protocol):
-    """What the runner needs from a judge."""
 
     prompt_version: str
 
@@ -127,17 +125,10 @@ class Judge(Protocol):
         ...
 
     def score(self, claim: str, evidence: str) -> JudgeVerdict:
-        """The claim's verdict, with the score."""
         ...
 
 
 def split_claims(answer_markdown: str) -> list[str]:
-    """The factual claims of an answer, in order.
-
-    The split is deterministic and shared by both arms. A sentence is
-    dropped when it carries no claim at all: a bare citation marker, a
-    heading with no verb, the persistent disclaimer.
-    """
     if not answer_markdown:
         return []
     claims: list[str] = []
@@ -161,13 +152,6 @@ def split_claims(answer_markdown: str) -> list[str]:
 
 
 def judge_payload(claim: str, evidence: str) -> dict[str, Any]:
-    """The exact payload the judge receives.
-
-    It has three keys: the claim, the evidence and the version. There is
-    NO arm key, and there is no place to put one — the function's
-    signature does not accept the arm. That is the blinding, made
-    mechanical.
-    """
     return {
         "claim": claim,
         "evidence": evidence,
@@ -176,7 +160,6 @@ def judge_payload(claim: str, evidence: str) -> dict[str, Any]:
 
 
 def render_judge_prompt(claim: str, evidence: str) -> str:
-    """The rendered judge prompt for one claim."""
     return JUDGE_PROMPT.format(claim=claim, evidence=evidence)
 
 
@@ -206,7 +189,6 @@ class LLMJudge:
         return parse_verdict(text)
 
     def score(self, claim: str, evidence: str) -> JudgeVerdict:
-        """The claim's verdict, with the score."""
         score = self.score_claim(claim, evidence)
         return JudgeVerdict(claim=claim, score=score, supported=score == 1)
 
@@ -248,7 +230,6 @@ class CannedJudge:
         return 1 if all(word in haystack for word in words) else 0
 
     def score(self, claim: str, evidence: str) -> JudgeVerdict:
-        """The claim's verdict, with the score."""
         score = self.score_claim(claim, evidence)
         return JudgeVerdict(claim=claim, score=score, supported=score == 1)
 
@@ -256,14 +237,6 @@ class CannedJudge:
 def _bounded_evidence(
     evidence_by_node: dict[str, str], citation_node_ids: list[str]
 ) -> str:
-    """The cited nodes' text, bounded to the judge's context budget.
-
-    The bound is applied PER NODE first (so one long provision cannot
-    crowd out the others) and then over the WHOLE set (so the prompt
-    always fits the backend's context window). The cut is a PREFIX in
-    citation order: the first cited node is never the one that is
-    dropped, and the truncation is deterministic.
-    """
     parts: list[str] = []
     total = 0
     for node_id in citation_node_ids:
@@ -284,7 +257,6 @@ def _bounded_evidence(
 
 
 def render_batch_judge_prompt(claims: list[str], evidence: str) -> str:
-    """The rendered batched judge prompt for several claims."""
     numbered = "\n".join(f"{index}. {claim}" for index, claim in enumerate(claims, 1))
     return JUDGE_BATCH_PROMPT.format(claims=numbered, evidence=evidence)
 
@@ -323,12 +295,6 @@ def parse_batch_verdicts(text: str, claim_count: int) -> list[int]:
 
 
 class BatchedLLMJudge:
-    """A judge that scores every claim of an answer in ONE model call.
-
-    The blinding is the same as the single-claim judge's: the rendered
-    prompt names no arm, and the payload has no arm key. What changes is
-    the number of calls: one per answer instead of one per claim.
-    """
 
     def __init__(self, llm: Any) -> None:
         self.llm = llm
@@ -345,14 +311,12 @@ class BatchedLLMJudge:
         return parse_verdict(getattr(result, "text", "") or "")
 
     def score(self, claim: str, evidence: str) -> JudgeVerdict:
-        """The claim's verdict, with the score."""
         score = self.score_claim(claim, evidence)
         return JudgeVerdict(claim=claim, score=score, supported=score == 1)
 
     def score_claims(
         self, claims: list[str], evidence: str
     ) -> list[JudgeVerdict]:
-        """Every claim's verdict, from ONE model call."""
         if not claims:
             return []
         prompt = render_batch_judge_prompt(claims, evidence)
@@ -457,7 +421,6 @@ def spot_check_disagreement(
 
 
 def verdicts_to_json(verdicts: list[JudgeVerdict]) -> str:
-    """The verdicts as a JSON string, for the run record."""
     return json.dumps(
         [{"claim": verdict.claim, "score": verdict.score} for verdict in verdicts],
         ensure_ascii=False,
