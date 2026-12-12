@@ -77,15 +77,8 @@ def _load_module(name: str, path: Path) -> ModuleType:
 
 
 _check_eval_config = _load_module("tuklas_check_eval_config", EVAL_CONFIG)
-#: The corpus fetcher, loaded so its retry loop and its exit statuses can be
-#: driven directly (section 6). Loading it has no side effects: it parses
-#: arguments and touches the network only under `main()`.
 _fetch_corpus = _load_module("tuklas_fetch_corpus", FETCH_CORPUS)
 
-#: The fetcher's three outcomes, in typed names: the module is loaded
-#: dynamically, so its attributes are `Any` and a test that RETURNS one
-#: cannot be annotated. The values are its own, not copies: a test that
-#: asserts on FETCH_UNREACHABLE asserts on what the script exits with.
 FETCH_OK: int = _fetch_corpus.OK
 FETCH_INTEGRITY_FAILURE: int = _fetch_corpus.INTEGRITY_FAILURE
 FETCH_UNREACHABLE: int = _fetch_corpus.UNREACHABLE
@@ -105,12 +98,6 @@ def _run(script: Path, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-#: The quarantine scan reads the WORKING TREE, and the violation cases
-#: below write a probe file into it. Two tests doing that at once would see
-#: each other's probe, so every scan of the tree is serialised on this lock.
-#: Without it the "passes on the clean tree" case fails whenever it runs
-#: alongside a violation case -- a race that shows up as a flaky failure
-#: with no real cause.
 _SCAN_LOCK = threading.Lock()
 
 
@@ -121,8 +108,6 @@ def _scanner_lock() -> Iterator[None]:
         yield
 
 
-#: The probe file names, collected so every one of them can be removed even
-#: if a test fails partway through.
 _PROBE_PATHS = (
     "apps/api/retrieval/_gate_probe.py",
     "apps/api/api/_gate_probe.py",
@@ -137,11 +122,6 @@ def _valid_config() -> dict[str, Any]:
     parsed: object = json.loads(EXAMPLE_CONFIG.read_text(encoding="utf-8"))
     assert isinstance(parsed, dict)
     return parsed
-
-
-# ---------------------------------------------------------------------------
-# 1. The quarantine scan
-# ---------------------------------------------------------------------------
 
 
 def test_check_no_vectors_passes_on_the_clean_tree() -> None:
@@ -226,11 +206,6 @@ def test_check_no_vectors_fails_on_a_violation(
     combined = result.stdout + result.stderr
     assert result.returncode == 1, f"the scan did not fail:\n{combined}"
     assert expected in combined, combined
-
-
-# ---------------------------------------------------------------------------
-# 2. The eval-config parity check
-# ---------------------------------------------------------------------------
 
 
 def test_check_eval_config_passes_on_the_example_config() -> None:
@@ -321,11 +296,6 @@ def test_check_eval_config_fails_on_a_parity_violation(
     assert expected in combined, combined
 
 
-# ---------------------------------------------------------------------------
-# 3. The config id is derived
-# ---------------------------------------------------------------------------
-
-
 def test_config_id_is_stable_for_the_same_config() -> None:
     first = derive_config_id(_valid_config())
     second = derive_config_id(_valid_config())
@@ -404,11 +374,6 @@ def test_a_renamed_config_key_is_caught_not_ignored() -> None:
     assert any("judge_prompt_version: missing" in line for line in violations), violations
 
 
-# ---------------------------------------------------------------------------
-# 4. The checker's id derivation and the runner's agree
-# ---------------------------------------------------------------------------
-
-
 def _runner_config_module() -> ModuleType | None:
     """The runner's config module, if it has landed.
 
@@ -472,11 +437,6 @@ def test_both_derivations_change_when_the_config_changes() -> None:
     assert runner.derive_config_id(changed) == derive_config_id(changed)
 
 
-# ---------------------------------------------------------------------------
-# 4. the CI WORKFLOW's own steps
-# ---------------------------------------------------------------------------
-
-
 def _workflow() -> dict[str, Any]:
     """The parsed workflow, or a skip if PyYAML is not installed."""
     yaml = pytest.importorskip("yaml", reason="PyYAML is needed to read the workflow")
@@ -514,13 +474,10 @@ def test_the_gitleaks_archive_is_downloaded_under_the_name_the_checksum_lists() 
     assert 'archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"' in script, (
         "the archive name must be the one the release's checksums file lists"
     )
-    # The download writes THAT name, not a generic one.
     assert '-o "$archive"' in script, "the download must write the archive under $archive"
-    # And the checksum check is driven by the same name.
     assert 'awk -v name="${archive}"' in script, (
         "the checksum lookup must select the line for $archive"
     )
-    # The old failure mode: a hardcoded generic name on disk.
     assert '-o gitleaks.tar.gz' not in script, (
         "the archive must not be downloaded under a name the checksums file does not list"
     )
@@ -538,12 +495,9 @@ def test_the_gitleaks_step_fails_closed_when_the_checksum_is_wrong() -> None:
     script = _step_script(workflow, "Install gitleaks")
 
     assert "sha256sum --check --strict" in script, "the checksum check must stay"
-    # The checksum line is SELECTED first, so a missing entry fails loudly
-    # instead of producing an empty checksum list.
     assert 'if [ -z "${expected_line}" ]' in script, (
         "a checksums file that does not list the archive must fail by name"
     )
-    # The version the binary reports is checked against the pin.
     assert 'installed_version="$(gitleaks version)"' in script
     assert 'if [ "$installed_version" != "${GITLEAKS_VERSION}" ]' in script, (
         "the version the binary reports must be checked against the pinned version"
@@ -588,7 +542,6 @@ def test_the_reproducibility_gate_does_not_need_a_model_backend() -> None:
     assert "generator=generator" in script, (
         "both arms must be given the stub explicitly"
     )
-    # The arms must not be built bare: a bare arm falls back to the LLM.
     assert "TuklasArm(db_path, document.id)," not in script, (
         "an arm built without a generator falls back to the real local LLM"
     )
@@ -645,15 +598,6 @@ def _git_bash() -> str | None:
     return None
 
 
-# ---------------------------------------------------------------------------
-# 5. the gitleaks step, EXECUTED
-# ---------------------------------------------------------------------------
-
-#: A `curl` that serves the staged files instead of the network, and records
-#: the directory it was called in, so the test can see WHERE the download
-#: went. The archive's bytes are the staged ones, and the checksums file
-#: lists the real sha256 of those bytes, so the checksum check is exercised
-#: for real rather than stubbed.
 _CURL_STUB = """#!/usr/bin/env bash
 out=""; prev=""
 for a in "$@"; do
@@ -671,14 +615,10 @@ pwd > "${RECORD_DIR}/download_dir.txt"
 printf '%s\\n' "$@" >> "${RECORD_DIR}/curl_args.txt"
 """
 
-#: `sudo install` is the privileged part of the step; the test does not need
-#: it and cannot have it, so it is a no-op.
 _SUDO_STUB = """#!/usr/bin/env bash
 exit 0
 """
 
-#: A `gitleaks` that reports the version the test wants it to report, so
-#: the version assertion can be driven from both sides.
 _GITLEAKS_STUB = """#!/usr/bin/env bash
 echo "${FAKE_GITLEAKS_VERSION}"
 """
@@ -710,12 +650,7 @@ class _StepRun:
     returncode: int
     stdout: str
     stderr: str
-    #: The directory the step downloaded into, as the step's own bash
-    #: reported it. This is a POSIX path (Git Bash's `/tmp/...`), so it is
-    #: NOT a Windows path and must be checked with bash, not with
-    #: `pathlib`.
     download_dir: str
-    #: The sandbox the step ran in.
     sandbox: str
     bash: str
 
@@ -763,19 +698,9 @@ def _run_gitleaks_step(
     (bin_dir / "curl").write_text(_CURL_STUB, encoding="utf-8", newline="\n")
     (bin_dir / "sudo").write_text(_SUDO_STUB, encoding="utf-8", newline="\n")
     (bin_dir / "gitleaks").write_text(_GITLEAKS_STUB, encoding="utf-8", newline="\n")
-    # The stubs are EXECUTED, so they have to be executable. A file written
-    # on Windows carries no execute bit, and on a Linux runner the shell
-    # would then find the REAL `curl` and `gitleaks` on the PATH instead --
-    # which fetches the real release over the network and quietly makes
-    # the test assert nothing. The bit is set explicitly for that reason.
     for stub in (bin_dir / "curl", bin_dir / "sudo", bin_dir / "gitleaks"):
         stub.chmod(0o755)
 
-    # The archive's real bytes, and the checksums file that lists them
-    # under the archive's own name. The archive is a REAL gzip tarball,
-    # because the step untars it, and a stub that could not be untarred
-    # would fail the step for a reason that has nothing to do with the
-    # gate under test.
     archive_name = "gitleaks_8.30.1_linux_x64.tar.gz"
     archive_bytes = _gzip_tarball_with_gitleaks()
     (staging / archive_name).write_bytes(archive_bytes)
@@ -789,8 +714,6 @@ def _run_gitleaks_step(
     env = dict(os.environ)
     env["GITLEAKS_VERSION"] = "8.30.1"
     env["FAKE_GITLEAKS_VERSION"] = reported_version
-    # The stubs are found by PATH; the staged files and the record of the
-    # download directory are found by the variables the stubs read.
     wrapper = (
         'cd "$1" && export PATH="$PWD/bin:$PATH" '
         '&& export STAGING_DIR="$PWD/staging" '
@@ -833,7 +756,6 @@ def test_the_gitleaks_step_names_the_missing_archive_when_it_is_not_listed(
     """
     result = _run_gitleaks_step(
         tmp_path,
-        # a checksums file that lists a DIFFERENT asset, and not the archive
         "{digest}  gitleaks_8.30.1_darwin_x64.tar.gz\n",
     )
     assert result.returncode != 0, "the step must fail when the archive is not listed"
@@ -868,10 +790,6 @@ def test_the_gitleaks_step_passes_when_the_checksums_file_lists_the_archive(
         "the checksum must have been verified:\n" + result.stdout
     )
     assert "installed: gitleaks 8.30.1" in result.stdout
-    # The downloads ask curl to retry a TRANSIENT failure. That is not the
-    # corpus step's degrade-and-warn treatment and must not become it: the
-    # scanner IS a gate, so a binary that never arrives has to fail, and a
-    # release that does not exist has to fail on the first attempt too.
     curl_args = (Path(result.sandbox) / "record" / "curl_args.txt").read_text(
         encoding="utf-8"
     )
@@ -923,22 +841,11 @@ def test_the_gitleaks_step_downloads_outside_the_checkout_and_cleans_up(
     assert not download_dir.startswith(result.sandbox), (
         f"the download must go outside the checkout, not into {result.sandbox}"
     )
-    # The trap removes the work directory on the way out, so the runner is
-    # not left with the archive and the checksums file under /tmp. The path
-    # is a POSIX one, so it is checked with the step's own bash.
     assert not result.dir_exists(download_dir), (
         f"the download directory {download_dir} must be removed again"
     )
 
 
-# ---------------------------------------------------------------------------
-# 6. the corpus fetch, EXECUTED against a stubbed network
-# ---------------------------------------------------------------------------
-
-#: The bytes the stubbed network serves for a successful download. They are
-#: NOT a real PDF: what is under test is the retry, the classification and
-#: the checksum check, and the sha256 the script is handed is computed from
-#: these bytes, so the check is exercised for real.
 _STUB_PDF = b"%PDF-1.4 corpus bytes served by the stub\n"
 
 
@@ -955,8 +862,6 @@ class _StubResponse:
         return self
 
     def __exit__(self, *exc: object) -> None:
-        # Nothing is swallowed: an exception inside the `with` belongs to the
-        # code under test, not to the stub.
         return None
 
 
@@ -1050,7 +955,6 @@ def test_the_fetch_retries_a_transient_failure_and_verifies_the_artifact(
     assert hashlib.sha256(run.target.read_bytes()).hexdigest() == hashlib.sha256(
         _STUB_PDF
     ).hexdigest(), "and it must be the bytes the checksum was computed over"
-    # Each attempt is surfaced, with its number and the URL it asked for.
     assert "attempt 1/5" in captured.out, captured.out
     assert "attempt 2/5" in captured.out, captured.out
     assert _fetch_corpus.PRIMARY[1] in captured.out, captured.out
@@ -1179,20 +1083,14 @@ def test_the_script_attempts_every_named_artifact_whatever_the_other_did(
     monkeypatch.setattr(_fetch_corpus, "fetch", fake_fetch)
     monkeypatch.setattr(sys, "argv", ["fetch_corpus", "--corpus", "all"])
 
-    # The primary is unreachable: the secondary is still attempted, and the
-    # run reports the degraded status rather than a red one.
     assert _fetch_corpus.main() == FETCH_UNREACHABLE
     assert calls == [primary, secondary]
 
-    # The reverse: the secondary is unreachable and the primary is fine.
     calls.clear()
     statuses = {primary: FETCH_OK, secondary: FETCH_UNREACHABLE}
     assert _fetch_corpus.main() == FETCH_UNREACHABLE
     assert calls == [primary, secondary]
 
-    # And an integrity failure outranks an unreachable host, whatever order
-    # they are in: a corpus that is not the recorded one is a fact about the
-    # corpus, while an unreachable host is a fact about the network.
     calls.clear()
     statuses = {
         primary: FETCH_UNREACHABLE,
@@ -1230,14 +1128,6 @@ def test_the_script_fetches_only_the_corpus_it_was_asked_for(
     assert calls == [secondary]
 
 
-# ---------------------------------------------------------------------------
-# 7. the corpus fetch and the pytest step, EXECUTED as the runner runs them
-# ---------------------------------------------------------------------------
-
-#: A `poetry` that plays a plan instead of running the real fetch script. The
-#: plan is one exit status per invocation, consumed in order, which is enough
-#: to drive every branch of the step's policy in any order -- and the order is
-#: what makes the independence of the two artifacts observable.
 _POETRY_FETCH_STUB = """#!/usr/bin/env bash
 record="${RECORD_DIR}"
 printf '%s\\n' "$*" >> "${record}/calls.txt"
@@ -1279,9 +1169,6 @@ case "${code}" in
 esac
 """
 
-#: A `poetry` that plays a canned pytest run: the text it prints and the
-#: status it exits with are the test's, so a green run, a degraded run and a
-#: red run can all be put through the step's own reporting.
 _POETRY_PYTEST_STUB = """#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "${RECORD_DIR}/calls.txt"
 cat "${STAGING_DIR}/pytest-output.txt"
@@ -1296,7 +1183,6 @@ class _ScriptedStepRun:
     returncode: int
     stdout: str
     stderr: str
-    #: One line per invocation of the stubbed command, as its own `"$*"`.
     calls: list[str]
 
     @property
@@ -1364,9 +1250,6 @@ def _start_sandbox(tmp_path: Path, stub: str) -> _Sandbox:
         directory.mkdir(parents=True, exist_ok=True)
     stub_path = bin_dir / "poetry"
     stub_path.write_text(stub, encoding="utf-8", newline="\n")
-    # The stub is EXECUTED, so it needs the execute bit: a file written on
-    # Windows carries none, and the step would then find the real `poetry` (or
-    # nothing) instead, which quietly makes the test assert the wrong thing.
     stub_path.chmod(0o755)
     return _Sandbox(bash=bash, sandbox=sandbox, staging=staging)
 
@@ -1389,11 +1272,8 @@ def _run_fetch_step(tmp_path: Path, plan: str) -> _ScriptedStepRun:
     """
     sandbox = _start_sandbox(tmp_path, _POETRY_FETCH_STUB)
     plan_file = sandbox.sandbox / "plan.txt"
-    # One status per LINE: the stub's awk picks the Nth record, so a plan on
-    # one line would hand the whole line to `exit` as the status.
     plan_file.write_text("\n".join(plan.split()) + "\n", encoding="utf-8", newline="\n")
     extra_env = _fetched_names()
-    # A relative path: the step's working directory IS the sandbox.
     extra_env["FAKE_FETCH_PLAN"] = "plan.txt"
     return sandbox.run("Fetch the benchmark corpus", extra_env)
 
@@ -1437,7 +1317,6 @@ def test_the_fetch_step_degrades_and_still_exits_zero_when_a_host_never_answers(
         "the secondary must still be attempted when the primary fails:\n"
         + str(result.calls)
     )
-    # And the summary must not claim everything arrived.
     assert "every requested artifact is present" not in result.output, result.output
     assert "fetch_corpus: DEGRADED:" in result.output, result.output
 
