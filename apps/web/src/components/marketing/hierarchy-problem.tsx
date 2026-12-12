@@ -1,10 +1,5 @@
 import { problem } from "@/lib/copy";
 
-/**
- * Two-column comparison, not a three-card row. The single permitted accent
- * exception on the page lives here: the structured column is the one the
- * product is about, so it carries the accent rule and heading.
- */
 export function HierarchyProblem(): React.JSX.Element {
   return (
     <section
