@@ -8,7 +8,6 @@ from pydantic import BaseModel, Field
 
 
 class TreeNode(BaseModel):
-    """One node in the document tree (`GET /documents/{id}/tree`)."""
 
     id: str
     type: str
