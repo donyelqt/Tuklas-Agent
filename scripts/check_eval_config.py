@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Eval run-config gate: the model-parity check and the pinned-run invariants.
 
 Run from the repo root:
@@ -61,10 +60,6 @@ import sys
 from pathlib import Path
 from typing import Any
 
-#: The repo root, so the gate can read the CODE's own state rather than a
-#: second copy of it. The script is run as a file (``python
-#: scripts/check_eval_config.py``), which puts ``scripts/`` on the path and
-#: NOT the repo root, so the root is added here.
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -92,48 +87,26 @@ def _code_state() -> tuple[str, dict[str, bool]]:
     return version, dict(applied), instrument
 
 
-#: The stoplist version the CODE has (retrieval.md §3: the list is
-#: "versioned in code, not ad hoc"). A config that names a different one
-#: records a stoplist that was never applied.
 STOPLIST_VERSION, APPLIED_BONUS_FLAGS, CODE_VERSION = _code_state()
 
-#: The harness identity the config's ``code_version`` pins (the retrieval
-#: instrument). A config that names a different one records a harness
-#: version that was never applied.
 
-#: The backends the run config may name (api.md sec 4: ollama|llamacpp|vllm).
 ALLOWED_BACKENDS = {"ollama", "llamacpp", "vllm"}
 
-#: The fuzzy scorer's threshold range (api.md sec 4: 80..95).
 FUZZY_THRESHOLD_RANGE = (80, 95)
 
-#: The retrieval weight components (retrieval.md sec 3) and their legal range.
 WEIGHT_COMPONENTS = ("lex", "ident", "title", "ref", "hier")
 WEIGHT_RANGE = (0.0, 2.0)
 
-#: The margin keys (api.md sec 4).
 MARGIN_KEYS = ("recall5", "faithfulness", "max_category_gap")
 
-#: The generation fields that must be identical across arms.
 PARITY_FIELDS = ("model", "backend", "temperature", "seed")
 
-#: The K values the metrics are reported at. Recall@5 is the PRIMARY metric
-#: (evaluation.md sec 3), so 5 must be among them.
 REQUIRED_K = 5
 
-#: The number of characters in the config id.
 CONFIG_ID_LENGTH = 16
 
-#: The top-level keys a run config may carry. `config_id` is the derived id
-#: itself and is excluded from the canonicalisation; every other key is part
-#: of it. The set is closed on purpose: an unrecognised key that changed
-#: nothing about the run would still change the id, and a key that DID change
-#: the run would change the id silently, which is the opposite of what a
-#: config id is for.
 TOP_LEVEL_KEYS = frozenset({"config_id", "dataset_snapshot", "arms", "k", "config"})
 
-#: The keys the EvalConfig carries (api.md sec 4). The canonicalisation
-#: covers the whole file, so this set is the closed vocabulary of a config.
 CONFIG_KEYS = frozenset(
     {
         "code_version",
@@ -437,10 +410,6 @@ def _check_parity(
                             f"{reference_name} ({reference[field]!r}) -- the arms must share "
                             "one model, backend, temperature and seed"
                         )
-        # The shared generation block in `config` must agree with the arms.
-        # A config that names one model for the run and another for an arm
-        # is a config whose recorded run-level model is not the one that
-        # answered, and the recorded value is the one a reader checks.
         shared = _check_generation_block(config, "config", violations)
         for name, values in sorted(comparable.items()):
             for field in PARITY_FIELDS:
@@ -454,7 +423,6 @@ def _check_parity(
                     )
         return
 
-    # No per-arm block: the run names one shared generation block.
     _check_generation_block(config, "config", violations)
 
 
@@ -489,10 +457,6 @@ def check_run_config(run: dict[str, Any]) -> tuple[list[str], str]:
     _require_str(config, "stoplist_version", violations)
     _require_str(config, "judge_prompt_version", violations)
 
-    # The stoplist version must be the version the CODE has. A config that
-    # names a version the code does not have records a stoplist nobody can
-    # identify, and the run's own record would then misdescribe the
-    # broaden-retry that produced the ranking (retrieval.md sec 3).
     stoplist_version = config.get("stoplist_version")
     if (
         isinstance(stoplist_version, str)
@@ -505,11 +469,6 @@ def check_run_config(run: dict[str, Any]) -> tuple[list[str], str]:
             "stoplist version that was never applied"
         )
 
-    # The code version must be the instrument the CODE implements. A config
-    # that names a different instrument records a harness version nobody can
-    # identify, and the run's own record would then misdescribe the code
-    # that produced the numbers (retrieval.md sec 3: the instrument is
-    # part of the harness a run pins).
     code_version = config.get("code_version")
     if (
         isinstance(code_version, str)
@@ -550,10 +509,6 @@ def check_run_config(run: dict[str, Any]) -> tuple[list[str], str]:
                 f"content ({config_id!r})"
             )
 
-    # Unknown keys are a failure, not a shrug. A key this script does not
-    # recognise is a key it cannot check, and a key it cannot check is a
-    # key whose value could change the run without changing anything this
-    # script knows about.
     for key in sorted(run):
         if key not in TOP_LEVEL_KEYS:
             violations.append(f"{key}: unknown top-level key in the run config")
