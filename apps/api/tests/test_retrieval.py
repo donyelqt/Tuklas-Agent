@@ -46,7 +46,6 @@ COMPONENT_KEYS = {"lex", "ident", "title", "ref", "hier"}
 
 
 def _write_pdf(path: Path, pages: list[str]) -> None:
-    """Minimal synthetic-PDF writer (same shape as test_ingest._write_pdf)."""
     import fitz
 
     doc = fitz.open()
@@ -62,7 +61,6 @@ def _write_pdf(path: Path, pages: list[str]) -> None:
 def civil_code(
     tmp_path_factory: pytest.TempPathFactory, request: pytest.FixtureRequest
 ) -> SimpleNamespace:
-    """Ingest the real Civil Code once; build per-document indexes once."""
     if not os.path.exists(CORPUS):
         pytest.skip("corpus file missing: civil-code-ra386-icnl.pdf")
     db_path = tmp_path_factory.mktemp("retrieval") / "civil-code.db"
@@ -106,7 +104,6 @@ def _seed_reference(db_path: str, ref_id: str, source: str, target: str | None, 
 
 
 def _seed_node(db_path: str, node_id: str, text: str, page_start: int | None = 1) -> dict:
-    """Insert a synthetic leaf directly (document membership by real doc_id)."""
     doc_id = _rows(db_path, "SELECT id FROM documents LIMIT 1")[0]["id"]
     conn = sqlite3.connect(db_path)
     try:
@@ -613,7 +610,6 @@ def test_context_builder_budget(civil_code: SimpleNamespace) -> None:
 
 
 def test_retrieval_context_proportional_truncation(civil_code: SimpleNamespace) -> None:
-    """Gate-overflow truncation is proportional to text length, not equal share."""
     texts = ["x" * 8000, "y" * 4000, "z" * 200]
     gate = [
         _part("probe-prop-a", texts[0], 0.99),
@@ -734,11 +730,6 @@ def test_retrieval_named_provision_survives_the_evidence_window(
 def test_retrieval_named_provision_leads_the_prompt(
     civil_code: SimpleNamespace,
 ) -> None:
-    """The named provision is the FIRST part of the prompt context.
-
-    The model reads the context in order, so the provision the user named
-    must be the first thing it sees - not the fifth.
-    """
     question = "What does article 1318 require?"
     named_node = f"node_{SLUG}_article_1318"
     hits = search_nodes(question, civil_code.doc_id, top_k=20, db_path=civil_code.db)
@@ -830,12 +821,6 @@ COORDINATED_PROVISION_QUESTIONS = [
 def test_retrieval_coordinated_provisions_are_all_extracted(
     question: str, expected: list[str]
 ) -> None:
-    """A coordinated list of provisions yields a label for EACH of them.
-
-    The list is a citation, not prose: every number in it names a provision,
-    and each must reach the identifier channel. A trailing "and" is the
-    normal shape of the list and must not end it early.
-    """
     labels = [label for label, _level in extract_labels(question)]
     for want in expected:
         assert want in labels, (
@@ -846,12 +831,6 @@ def test_retrieval_coordinated_provisions_are_all_extracted(
 def test_retrieval_coordinated_provision_is_identified(
     civil_code: SimpleNamespace,
 ) -> None:
-    """The SECOND provision in a coordinated list is identified too.
-
-    Extracting the label is not enough: the provision has to reach the
-    evidence window and carry the identified flag, or the model never sees
-    it as the thing the user named.
-    """
     question = "Compare articles 1318 and 2124"
     first = f"node_{SLUG}_article_1318"
     second = f"node_{SLUG}_article_2124"
