@@ -59,50 +59,20 @@ from apps.api.evaluation.dataset import (
     TEST_SIZE,
 )
 
-#: The repository root, from this file.
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
-#: The corpus the dataset is built against (docs/CORPUS.md, D2).
 CORPUS_PDF = REPO_ROOT / "data" / "documents" / "civil-code-ra386-icnl.pdf"
 CORPUS_SLUG = "civil-code-public"
 
-#: The SECONDARY corpus (docs/CORPUS.md, D2). It is ingested into the
-#: generator's temporary store so that the unanswerable rows are checked
-#: against it too.
-#:
-#: The generator used to ingest ONLY the Civil Code, which made the
-#: secondary-vocabulary check unreachable: the temporary store held one
-#: document, so "every OTHER ingested document" was always the empty set
-#: and the check never fired. The runner, which checks the WHOLE live
-#: store, then refused the dataset it had just generated, on three rows:
-#: "tell" (q031), "explain" (q046) and "enumerate" (q059) are absent from
-#: the Civil Code and present in the U.S. Code Title 11.
-#:
-#: The check is not weakened to make the dataset pass. The rows are
-#: rewritten against words neither corpus contains, and the generator
-#: ingests BOTH corpora so that the check it performs is the same check
-#: the runner performs.
 SECONDARY_PDF = REPO_ROOT / "data" / "documents" / "uscode-2023-title11.pdf"
 SECONDARY_SLUG = "usc-title-11"
 
-#: The document id the Civil Code's ingest produces (D1: the id is
-#: ``doc_{hash8}`` of the file's sha256, and the Civil Code's is
-#: ``doc_cdb52f8d`` — docs/CORPUS.md records the sha256).
 CORPUS_DOCUMENT_ID = "doc_cdb52f8d"
 
-#: Where the frozen split lives.
 OUTPUT_DIR = REPO_ROOT / "data" / "datasets" / "v1"
 
-#: The tokenization the corpus-absence check uses. It matches the BM25
-#: index tokenizer's INPUT and its suffix folding, so a word is absent
-#: only when the corpus genuinely does not contain it in any form.
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
 
-#: The suffix folding ``apps/api/retrieval/scoring.py`` applies at index
-#: and query time. It is re-implemented here rather than imported, because
-#: this generator must be runnable against a corpus and a vocabulary
-#: WITHOUT the retrieval layer's store — and a second copy that drifts
-#: would weaken the check. The two are asserted equal by the test suite.
 _SUFFIXES = (("ies", 3, "y"), ("sses", 2, ""), ("shes", 2, ""), ("ches", 2, ""), ("xes", 2, ""), ("zes", 2, ""))
 
 
@@ -123,43 +93,7 @@ def tokens_of(text: str) -> set[str]:
     return {fold(token) for token in _TOKEN_RE.findall(text.lower())}
 
 
-# ---------------------------------------------------------------------------
-# The question pool
-# ---------------------------------------------------------------------------
-#
-# Every row is written out in full: the question, its category, its gold
-# nodes (the D1 node ids, which carry the document slug), its expected
-# claims, and a note that says WHY these golds.
-#
-# The golds are LEAF provisions wherever the question admits one
-# (evaluation.md §2: "golds prefer leaf provisions"), and every gold is
-# checked against a real ingest by the generator before anything is
-# written.
-#
-# The CATEGORIES and what they exercise:
-#
-# * ``direct-lookup`` — the question names a provision. This is the
-#   category where the arms differ MOST: the vectorless arm applies
-#   identifier precedence (ADR-005) and the dense arm has no ident
-#   component at all.
-# * ``definition`` — the question asks what a term means.
-# * ``multi-section`` — the answer spans several provisions.
-# * ``cross-reference`` — the question names a provision that ANOTHER
-#   provision cites, so answering it needs the cited text. The
-#   ``references_`` table is EMPTY on this corpus (ingestion does not
-#   parse reference edges), so this category exercises the IDENT channel
-#   and the lexical co-occurrence, NOT the ``ref`` scoring component.
-# * ``exception`` — the question asks about the carve-out.
-# * ``multi-hop`` — the answer needs two provisions joined.
-# * ``comparison`` — the question asks about two provisions together.
-#
-# The UNANSWERABLE rows carry no gold and no expected claim, and every
-# content token of theirs is absent from the corpus. The words are chosen
-# from a topic vocabulary that a statute of the Philippines does not
-# contain: airships, observatories, telescopes, cryptography, and so on.
-
 QUESTIONS: list[dict[str, Any]] = [
-    # --- direct-lookup (8) -------------------------------------------------
     {
         "question": "What does Article 1318 say about the requisites of a contract?",
         "category": "direct-lookup",
@@ -223,7 +157,6 @@ QUESTIONS: list[dict[str, Any]] = [
         "notes": "Carried over from the golden 10Q. The shortest gold in the "
         "dataset, which makes it a good test of the evidence floor.",
     },
-    # --- definition (8) ----------------------------------------------------
     {
         "question": "What is juridical capacity under the Code?",
         "category": "definition",
@@ -293,7 +226,6 @@ QUESTIONS: list[dict[str, Any]] = [
         "notes": "The list is in 721 and the ownership in 722; the answer needs "
         "both, and 712 is the general acquisition article.",
     },
-    # --- multi-section (8) -------------------------------------------------
     {
         "question": "What are the requisites for the celebration of marriage, and who "
         "may solemnize it?",
@@ -389,7 +321,6 @@ QUESTIONS: list[dict[str, Any]] = [
         "notes": "104 is the effect on the spouses and 237 the effect on the family "
         "home.",
     },
-    # --- cross-reference (8) -----------------------------------------------
     {
         "question": "Article 1604 applies the provisions of article 1602 to a contract "
         "purporting to be an absolute sale. What does the Code provide about the "
@@ -470,7 +401,6 @@ QUESTIONS: list[dict[str, Any]] = [
         "notes": "The question names the consent article to lead to the "
         "modification article.",
     },
-    # --- exception (8) -----------------------------------------------------
     {
         "question": "Under what exception may a marriage be solemnized without a "
         "marriage license?",
@@ -544,7 +474,6 @@ QUESTIONS: list[dict[str, Any]] = [
         "notes": "Article 279's own exception. Article 281 is the "
         "child-of-age distractor.",
     },
-    # --- multi-hop (8) -----------------------------------------------------
     {
         "question": "A contract is voidable under article 1390. Which article provides "
         "for the requisites of a contract, and what are they?",
@@ -641,7 +570,6 @@ QUESTIONS: list[dict[str, Any]] = [
         "notes": "A second route to the partition pair, worded differently from "
         "the multi-section row above.",
     },
-    # --- comparison (8) ----------------------------------------------------
     {
         "question": "How do the legitime of legitimate children and the legitime of "
         "legitimate parents differ?",
@@ -733,10 +661,6 @@ QUESTIONS: list[dict[str, Any]] = [
         "expected_claims": ["the owner of a swarm of bees", "pursue them to another's land", "pigeons and fish", "provided they have not been enticed"],
         "notes": "Two adjacent acquisition articles with different conditions.",
     },
-    # --- the eight additional rows (8) --------------------------------------
-    # The pool is 72 rows: 64 answerable + 8 unanswerable. The eight below
-    # were added to reach the frozen 72 (evaluation.md §1) and to give the
-    # two redemption/assignment articles their own category coverage.
     {
         "question": "What must the vendor return when he exercises the right of "
         "repurchase?",
@@ -821,27 +745,6 @@ QUESTIONS: list[dict[str, Any]] = [
         "notes": "1625 is the publicity requirement and 1626 the protection of "
         "the paying debtor. Article 1627 is the accessory-rights distractor.",
     },
-    # --- unanswerable (8) --------------------------------------------------
-    # EVERY token of these rows is absent from the corpus — not just the
-    # content tokens. The reason is measured, and it is the reason the
-    # generator's check is as strict as it is:
-    #
-    #   "Elucidate zeppelin airship quantum observatory" -> refused
-    #   "How does a zeppelin airship quantum observatory work?" -> ANSWERED
-    #   (8 citations)
-    #
-    # The difference is the scaffolding. "How", "does", "work" and every
-    # other ordinary word occur in the corpus, and a single occurrence is
-    # enough: the lex component is min-max normalized per query, so one
-    # matching token gives lex = 1.0 and the sufficiency gate passes. So
-    # the rows below are built out of a vocabulary the corpus does not
-    # contain AT ALL, including the question's verb.
-    #
-    # The cost is stated plainly in the split's own notes: this measures
-    # the system's ability to refuse a question whose vocabulary is
-    # absent, which is a WEAKER test than refusing a question that is
-    # out-of-domain in substance. The abstention score this split
-    # produces is a lower bound, not a measurement of refusal quality.
     {
         "question": "Elucidate zeppelin airship quantum observatory",
         "category": "direct-lookup",
@@ -929,9 +832,6 @@ QUESTIONS: list[dict[str, Any]] = [
     },
 ]
 
-#: The notes the split files carry about what the unanswerable rows
-#: measure. The dataset is honest about this, because a dataset that
-#: measures the wrong thing should say so in its own artefact.
 UNANSWERABLE_NOTE = (
     "The answerable: false rows are built so that EVERY token of the question "
     "is absent from the corpus - not only the content tokens - and the "
@@ -951,11 +851,6 @@ UNANSWERABLE_NOTE = (
     "split produces is a lower bound on the system's refusal quality, not a "
     "measurement of it."
 )
-
-
-# ---------------------------------------------------------------------------
-# The corpus
-# ---------------------------------------------------------------------------
 
 
 def ingest_corpus(db_path: str) -> str:
@@ -1091,11 +986,6 @@ def content_tokens(question: str) -> list[str]:
     return tokens
 
 
-# ---------------------------------------------------------------------------
-# The split
-# ---------------------------------------------------------------------------
-
-
 def _stratified_split(
     pool: list[dict[str, Any]], *, seed: int
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -1122,9 +1012,6 @@ def _stratified_split(
 
     total = len(pool)
     dev_target = DEV_SIZE
-    # The dev quota per category is proportional to the pool, with the
-    # floor of MIN_PER_CATEGORY_DEV and the ceiling that leaves at least
-    # MIN_PER_CATEGORY_TEST in test.
     quotas: dict[str, int] = {}
     for category in CATEGORIES:
         available = len(by_category[category])
@@ -1133,11 +1020,6 @@ def _stratified_split(
         quota = min(quota, available - MIN_PER_CATEGORY_TEST)
         quotas[category] = max(0, quota)
 
-    # The quotas may not add up to DEV_SIZE exactly. The remainder goes to
-    # the categories with the largest pool, deterministically, and any
-    # surplus is taken back from the largest quota — so the dev split is
-    # EXACTLY DEV_SIZE rows and the test split exactly TEST_SIZE, and both
-    # floors still hold.
     def _adjustable() -> list[str]:
         return [
             category
@@ -1156,8 +1038,6 @@ def _stratified_split(
 
     surplus = sum(quotas.values()) - dev_target
     while surplus > 0:
-        # Take a row back from the category with the largest quota that
-        # can afford to lose one and still keeps the dev floor.
         candidates = [
             category
             for category in CATEGORIES
@@ -1177,9 +1057,6 @@ def _stratified_split(
         dev.extend(rows[:quota])
         test.extend(rows[quota:])
 
-    # The ids are assigned AFTER the split, dev first, so the two files
-    # together carry q001..qNNN and a question keeps its id when the pool
-    # changes but its split does not.
     dev.sort(key=lambda row: (row["category"], row["question"]))
     test.sort(key=lambda row: (row["category"], row["question"]))
     return dev, test
@@ -1202,11 +1079,6 @@ def build_split(
     dev = _assign_ids(dev_rows, 1)
     test = _assign_ids(test_rows, len(dev) + 1)
     return dev, test
-
-
-# ---------------------------------------------------------------------------
-# The checks
-# ---------------------------------------------------------------------------
 
 
 def check_golds(
@@ -1294,11 +1166,6 @@ def check_overlap(dev: list[dict[str, Any]], test: list[dict[str, Any]]) -> list
     if shared_text:
         problems.append(f"the splits share question text {shared_text}")
     return problems
-
-
-# ---------------------------------------------------------------------------
-# The write
-# ---------------------------------------------------------------------------
 
 
 def _row_json(row: dict[str, Any]) -> dict[str, Any]:
