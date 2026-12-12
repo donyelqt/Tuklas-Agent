@@ -64,20 +64,6 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 def _code_state() -> tuple[str, dict[str, bool]]:
-    """The CODE's own state: the stoplist version, the applied bonuses and
-    the retrieval instrument.
-
-    The script reads the retrieval layer and the agent's stoplist rather
-    than declaring its own copy of them, because the whole point of the
-    check is that the config's pins describe the run that HAPPENED. A
-    second declaration here would be a second thing to keep in step with
-    the first, and the gate would happily accept a config that pinned a
-    bonus the layer does not apply.
-
-    The imports are inside the function because the repo root has to be
-    on the path before they can resolve, and a module-level import after
-    that statement would be an import-not-at-top-of-file.
-    """
     if str(REPO_ROOT) not in sys.path:
         sys.path.insert(0, str(REPO_ROOT))
     from apps.api.agent.stoplist import STOPLIST_VERSION as version
@@ -126,28 +112,14 @@ CONFIG_KEYS = frozenset(
 
 
 class ConfigError(Exception):
-    """The config could not be read as a JSON object at all."""
+    pass
 
 
 def _canonical(value: Any) -> str:
-    """The canonical JSON form used for hashing: sorted keys, no spaces."""
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
 
 
 def config_payload(config: dict[str, Any]) -> dict[str, Any]:
-    """The part of a run config the id is derived over.
-
-    The `config_id` key is excluded, because including the id in its own
-    derivation is circular: declaring an id would change it, and the id
-    could never be verified.
-
-    Every other key of the file is included, INCLUDING any key this script
-    does not itself validate. That is deliberate: the id must change when
-    anything that could affect the run changes, and it must not change when
-    nothing does. The runner derives its id over the same payload, so the
-    two agree by construction rather than by a shared list of field names
-    that could drift apart.
-    """
     return {key: value for key, value in config.items() if key != "config_id"}
 
 
@@ -218,13 +190,6 @@ def _check_weights(config: dict[str, Any], violations: list[str]) -> None:
 
 
 def _check_bonus_flags(config: dict[str, Any], violations: list[str]) -> None:
-    """The two bonus flags, checked against what the retrieval layer applies.
-
-    A config that pins a bonus the retrieval layer does not apply records
-    what was ASKED for and not what was APPLIED, so the run's own record
-    would misdescribe the numbers it holds. Such a config is REFUSED here
-    rather than accepted and recorded.
-    """
     flags = config.get("bonus_flags")
     if flags is None:
         violations.append("config.bonus_flags: missing (the run must pin the bonus flags)")
@@ -264,7 +229,6 @@ def _check_margins(config: dict[str, Any], violations: list[str]) -> None:
 def _check_generation_block(
     block: dict[str, Any], label: str, violations: list[str]
 ) -> dict[str, Any]:
-    """The shared per-arm generation fields, checked for presence and shape."""
     values: dict[str, Any] = {}
     model = block.get("model")
     if not isinstance(model, str) or not model.strip():
@@ -427,7 +391,6 @@ def _check_parity(
 
 
 def check_run_config(run: dict[str, Any]) -> tuple[list[str], str]:
-    """Every violation in the run config, and the derived config id."""
     violations: list[str] = []
 
     config = run.get("config")
