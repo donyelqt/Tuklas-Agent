@@ -97,18 +97,6 @@ RETRIEVAL_INSTRUMENT_WHOLE_QUESTION_SEARCH = "whole-question-search-v0"
 
 @dataclass(frozen=True)
 class RetrievalResult:
-    """One arm's retrieval for one question.
-
-    ``node_ids`` is the retrieval the ANSWER was produced from: the union
-    of the per-sub-question ``search_nodes`` result ids, in the order the
-    agent received them. It is NOT a separate search over the whole
-    question — that ranking is one the model never saw, and a metric
-    computed over it would describe a retrieval that did not happen.
-
-    ``weights`` is the weight snapshot that produced the ranking, for the
-    arm that has one. The dense arm has no five-component weight vector,
-    so its ``weights`` is None.
-    """
 
     node_ids: list[str]
     latency_ms: int
@@ -117,19 +105,11 @@ class RetrievalResult:
     lex_paths: list[str] = field(default_factory=list)
 
     def head(self, k: int) -> list[str]:
-        """The top-``k`` node ids."""
         return self.node_ids[:k]
 
 
 @dataclass(frozen=True)
 class AnswerResult:
-    """One arm's answer for one question.
-
-    ``retrieved_node_ids`` is the retrieval the answer came from, and it
-    is the SAME list as the arm's ``RetrievalResult.node_ids``: the agent
-    runs once per question and both carry its node ids, so the metric and
-    the answer can never come from two different searches.
-    """
 
     answer_markdown: str
     citations: list[dict[str, Any]]
@@ -148,20 +128,16 @@ class AnswerResult:
 
 
 class Arm(Protocol):
-    """What the runner needs from an arm."""
 
     name: str
 
     def retrieve(self, question: str, *, max_iterations: int = 12) -> RetrievalResult:
-        """The ranked node ids for a question."""
         ...
 
     def answer(self, question: str, *, max_iterations: int = 12) -> AnswerResult:
-        """The answer for a question."""
         ...
 
     def describe(self) -> dict[str, Any]:
-        """The arm's own description, for the run config."""
         ...
 
 
@@ -231,21 +207,6 @@ def identifier_free_query(query: str) -> str:
 
 
 def _retrieved_node_ids(state: dict[str, Any]) -> list[str]:
-    """The node ids the agent's search retrieved, in the agent's order.
-
-    The agent splits a question into sub-questions and calls
-    ``search_nodes`` once per sub-question, so the retrieval an answer
-    rests on is the union of those calls' result ids. The union keeps
-    the agent's ORDER (first sub-question's hits first) and drops
-    repeats, because a node that ranks for two sub-questions is one
-    retrieved node, and the metric's rank of the first gold hit has to
-    be the rank the agent saw.
-
-    The ids are read from the agent's own tool trace — the same records
-    the agent's relevance test and its evidence gate read — so the
-    metric cannot describe a different retrieval than the one the answer
-    came from.
-    """
     ordered: list[str] = []
     seen: set[str] = set()
     for entry in state.get("tool_results", []) or []:
@@ -263,12 +224,6 @@ def _retrieved_node_ids(state: dict[str, Any]) -> list[str]:
 
 
 def _hit_components(state: dict[str, Any]) -> dict[str, dict[str, float]]:
-    """The per-node component scores of the hits the agent retrieved.
-
-    The components are read from the agent's own hit list, so the
-    component breakdown a run records describes the same retrieval the
-    metric is computed over.
-    """
     components: dict[str, dict[str, float]] = {}
     for hit in state.get("_hits", []) or []:
         node_id = str(getattr(hit, "node_id", ""))
@@ -280,13 +235,6 @@ def _hit_components(state: dict[str, Any]) -> dict[str, dict[str, float]]:
 
 
 def _search_latency(state: dict[str, Any]) -> int:
-    """The time the agent's ``search_nodes`` calls took, in milliseconds.
-
-    Only the SEARCH calls count here, not every tool call: this is the
-    latency of the retrieval that produced the ranking, and the arm's
-    broader retrieval cost (inspect, expand) is reported separately by
-    the answer path's own split.
-    """
     total = 0.0
     for entry in state.get("tool_results", []) or []:
         if not isinstance(entry, dict) or entry.get("tool") != "search_nodes":
@@ -298,18 +246,6 @@ def _search_latency(state: dict[str, Any]) -> int:
 
 
 def _lex_paths(state: dict[str, Any]) -> list[str]:
-    """The lex paths the run's ``search_nodes`` calls actually took.
-
-    Each entry is the rendered form of the lex-path info the RETRIEVAL
-    LAYER returned for one call (``scoring.format_lex_path``) — recorded
-    on the call's own trace by the tool wrapper, so this reads what ran
-    rather than re-deriving it. A run makes several calls (one per
-    sub-question), and they can in principle disagree — an artifact that
-    exists for one document and not another — so the list is kept whole
-    and the run row records it as the JSON list. An empty list means the
-    agent ran no search (or ran one whose trace predates the reporting),
-    and the run row's lex-path field is left NULL rather than guessed.
-    """
     paths: list[str] = []
     for entry in state.get("tool_results", []) or []:
         if not isinstance(entry, dict) or entry.get("tool") != "search_nodes":
@@ -325,7 +261,6 @@ def _lex_paths(state: dict[str, Any]) -> list[str]:
 
 @dataclass(frozen=True)
 class _AgentRun:
-    """One agent run, and what it retrieved."""
 
     state: agent_state.AgentState
     total_ms: int
@@ -337,22 +272,6 @@ class _AgentRun:
 
 
 class _RunCache:
-    """The last agent run, keyed by the question it was run for.
-
-    The runner asks an arm for its retrieval and then for its answer,
-    for the SAME question. Without this cache the agent would run twice
-    and the metric would be computed over one retrieval while the answer
-    came from another — the exact defect this module exists to remove.
-
-    One entry is enough: the runner is sequential and asks about one
-    question at a time, so the next question evicts the last. A larger
-    cache would only hold runs nobody asks about again.
-
-    A run serves each of its two ROLES at most once: the retrieval read
-    and the answer read. So a question that appears TWICE in a dataset
-    runs the agent twice, and each occurrence reports its OWN latency
-    rather than the first occurrence's.
-    """
 
     def __init__(self) -> None:
         self._key: tuple[str, int] | None = None
@@ -360,14 +279,12 @@ class _RunCache:
         self._served: set[str] = set()
 
     def get(self, question: str, max_iterations: int, role: str) -> _AgentRun | None:
-        """The cached run for this question, if this role has not read it."""
         if self._key != (question, max_iterations) or role in self._served:
             return None
         self._served.add(role)
         return self._run
 
     def put(self, question: str, max_iterations: int, run: _AgentRun, role: str) -> None:
-        """Remember the run for this question, read by ``role``."""
         self._key = (question, max_iterations)
         self._run = run
         self._served = {role}
@@ -412,15 +329,6 @@ class TuklasArm:
             scoring.INDEX_ROOT = index_root
 
     def retrieve(self, question: str, *, max_iterations: int = 12) -> RetrievalResult:
-        """The vectorless ranking the ANSWER was produced from.
-
-        The node ids are the union of the per-sub-question
-        ``search_nodes`` result ids, in the agent's order — NOT a
-        separate search over the whole question. The agent splits a
-        question into sub-questions and retrieves per sub-question, so a
-        whole-question ranking is a ranking the model never saw; a
-        metric over it would describe a retrieval that did not happen.
-        """
         run = self._run_for(question, max_iterations=max_iterations, role="retrieve")
         return RetrievalResult(
             node_ids=list(run.node_ids),
@@ -431,14 +339,6 @@ class TuklasArm:
         )
 
     def answer(self, question: str, *, max_iterations: int = 12) -> AnswerResult:
-        """The agent's answer, with the latencies split.
-
-        The split is measured, not estimated: the retrieval time is the
-        sum of the ``search_nodes`` tool latencies the agent's own trace
-        recorded, and the generation time is the total minus that. The
-        agent's trace carries the per-call latency of every tool wrapper,
-        so the split comes from the run itself.
-        """
         run = self._run_for(question, max_iterations=max_iterations, role="answer")
         return AnswerResult(
             answer_markdown=str(run.state.get("answer_md", "")),
@@ -458,13 +358,6 @@ class TuklasArm:
         )
 
     def _run_for(self, question: str, *, max_iterations: int, role: str) -> _AgentRun:
-        """The agent run for this question, running the graph at most once.
-
-        The ``role`` names which read is asking: ``retrieve`` and
-        ``answer`` are the two reads of ONE question, and they share a
-        run. A third read of the same question — the same question asked
-        a second time — is a NEW run.
-        """
         cached = self._runs.get(question, max_iterations, role)
         if cached is not None:
             return cached
@@ -484,7 +377,6 @@ class TuklasArm:
         return run
 
     def _run(self, question: str, *, max_iterations: int) -> agent_state.AgentState:
-        """Run the agent graph, with the generator the caller chose."""
         generator = self._generator
         if generator is None:
             from apps.api.generation.config import generator_from_env
@@ -530,7 +422,6 @@ class TuklasArm:
         }
 
     def _node_ids(self) -> list[str]:
-        """Every node id of the document, in tree order."""
         with _connect(self.db_path) as conn:
             document = conn.execute(
                 "SELECT id FROM documents WHERE id = ? OR slug = ?",
@@ -680,7 +571,6 @@ class VectorArm:
         return self._corpus
 
     def index(self) -> Any:
-        """The dense index, built on first use."""
         if self._vector_index is None:
             from experiments.vector.index import build_index
 
@@ -688,14 +578,6 @@ class VectorArm:
         return self._vector_index
 
     def describe(self) -> dict[str, Any]:
-        """The arm's own description, for the run config.
-
-        The arm reports the SIZE of the corpus it embeds and the SURFACE
-        it scores, so a reader comparing the two arms' numbers knows the
-        surfaces the numbers were measured over. The dense arm's corpus
-        is the vectorless arm's lexical node set, so its ``n_nodes`` and
-        the vectorless arm's ``n_lex_nodes`` are the same number.
-        """
         description: dict[str, Any] = self.index().describe()
         description["n_nodes"] = len(self.corpus())
         description["n_lex_nodes"] = len(self.corpus())
@@ -704,12 +586,6 @@ class VectorArm:
 
 
     def retrieve(self, question: str, *, max_iterations: int = 12) -> RetrievalResult:
-        """The dense ranking the ANSWER was produced from.
-
-        The node ids are the union of the per-sub-question
-        ``search_nodes`` result ids, in the agent's order — the same
-        retrieval the answer rests on, exactly as in the vectorless arm.
-        """
         run = self._run_for(question, max_iterations=max_iterations, role="retrieve")
         return RetrievalResult(
             node_ids=list(run.node_ids),
@@ -719,15 +595,6 @@ class VectorArm:
         )
 
     def answer(self, question: str, *, max_iterations: int = 12) -> AnswerResult:
-        """The agent's answer, with the dense retrieval substituted in.
-
-        The agent's own tool table is used, with ONE entry replaced. The
-        replacement is a wrapper around the dense index that returns the
-        same hit objects the vectorless tool returns — ``ScoredNode`` —
-        so the agent's own relevance test (which reads
-        ``components["lex"]`` and ``components["ident"]``) and the
-        evidence gate behave identically for both arms.
-        """
         run = self._run_for(question, max_iterations=max_iterations, role="answer")
         state = run.state
         return AnswerResult(
@@ -747,13 +614,6 @@ class VectorArm:
         )
 
     def _run_for(self, question: str, *, max_iterations: int, role: str) -> _AgentRun:
-        """The agent run for this question, running the graph at most once.
-
-        The ``role`` names which read is asking: ``retrieve`` and
-        ``answer`` are the two reads of ONE question, and they share a
-        run. A third read of the same question — the same question asked
-        a second time — is a NEW run.
-        """
         cached = self._runs.get(question, max_iterations, role)
         if cached is not None:
             return cached
@@ -773,7 +633,6 @@ class VectorArm:
         return run
 
     def _run(self, question: str, *, max_iterations: int) -> agent_state.AgentState:
-        """Run the agent graph with the dense ``search_nodes`` in place."""
         generator = self._generator
         if generator is None:
             from apps.api.generation.config import generator_from_env
@@ -882,7 +741,6 @@ class VectorArm:
 
 
 def _connect(db_path: str) -> Any:
-    """A read connection to the store, in the ingestion module's style."""
     from apps.api.ingestion import db as ingestion_db
 
     return ingestion_db.connect(db_path)
