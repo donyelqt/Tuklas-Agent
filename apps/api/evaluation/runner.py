@@ -76,8 +76,6 @@ from apps.api.evaluation.store import (
 
 _LOG = logging.getLogger(__name__)
 
-#: How many candidates a question's retrieval returns. The metric K values
-#: go up to 10, so the window has to be at least that wide.
 CANDIDATE_WINDOW = 20
 
 
@@ -119,7 +117,6 @@ class Runner:
         self._generator = generator
         self._judge = judge
 
-    # -- the collaborators -------------------------------------------------
 
     def generator(self) -> Any:
         """The generator every arm uses.
@@ -211,7 +208,6 @@ class Runner:
         )
         return {ARM_TUKLAS: tuklas, ARM_VECTOR: vector}
 
-    # -- one question, one arm --------------------------------------------
 
     def run_arm_question(self, arm: Arm, question: Question) -> ArmResult:
         """One arm's answer for one question, with its scores."""
@@ -237,12 +233,6 @@ class Runner:
             citation_node_ids,
         )
         citations_valid = self._citations_valid(answer, citation_node_ids)
-        # The v2 verification layer checks the answer's claims against the
-        # cited nodes. It is arm-blind by construction, so it is run here
-        # rather than in the judge, and its record is carried on the result
-        # so the store and the report can surface it. The layer reads each
-        # cited node's HEADING (for the article check), not only its body,
-        # so the evidence is the node-shaped dict the store yields.
         verification_record = verification.verify_answer(
             answerable=question.answerable,
             insufficient=answer.insufficient,
@@ -356,7 +346,6 @@ class Runner:
             ).fetchall()
         texts = {str(row["id"]): str(row["text"]) for row in rows}
         if len(texts) != len(set(citation_node_ids)):
-            # A dangling id: the answer cites a node the store does not have.
             return False
         return self._citations_support_their_sentences(answer, texts)
 
@@ -398,14 +387,12 @@ class Runner:
         for claim in claims:
             node_id = by_number.get(claim.marker)
             if node_id is None:
-                # The answer cites a number the citation list does not have.
                 return False
             text = node_texts.get(node_id, "")
             if not citation_supports(claim.sentence, text, threshold=threshold):
                 return False
         return True
 
-    # -- the whole run -----------------------------------------------------
 
     def _applied_weights(self, result: ArmResult) -> dict[str, float]:
         """The weight snapshot that was APPLIED to this arm's retrieval.
@@ -576,20 +563,11 @@ class Runner:
                 generation_rows.append(generation_row)
                 system_rows.append(system_row)
                 store_rows.append(store_row)
-            # One write per QUESTION, not one per row: a per-row write
-            # would cost a transaction per question, and a per-question
-            # write still means an interrupted run keeps every question it
-            # finished.
             write_evaluation_rows(self.db_path, store_rows[-len(arms) :])
 
         aggregates = self._aggregates(results, retrieval_rows, generation_rows, system_rows)
         aggregates["spot_check"] = self._spot_check(dataset, results, spot_check_rescores)
         if not aggregates["spot_check"].get("performed"):
-            # No builder re-scores were supplied, so the check is performed
-            # MECHANICALLY: the same versioned prompt, re-sent to the same
-            # backend over the same evidence. That measures the judge's
-            # SELF-CONSISTENCY, not a human's agreement with it, and the
-            # result names the method so a reader knows which it is.
             mechanical = self._mechanical_spot_check(results)
             if mechanical is not None:
                 aggregates["spot_check"] = mechanical
@@ -614,9 +592,6 @@ class Runner:
             retrieval_instrument=RETRIEVAL_INSTRUMENT_ANSWER_NODE_UNION,
             lex_paths=self._observed_lex_paths(results),
         )
-        # The per-question rows were ALREADY written, one question at a
-        # time, so this writes the run row and its metrics only. Writing
-        # the rows again here would duplicate them.
         write_evaluation(self.db_path, run, [])
         return {
             "evaluation_id": run_id,
