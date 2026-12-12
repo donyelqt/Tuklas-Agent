@@ -3,48 +3,20 @@
 import { useEffect, useRef } from "react";
 import type * as React from "react";
 
-/**
- * The dot field on the right of the hero.
- *
- * The reference animates this in WebGL. We deliberately do not. A redrawing
- * particle field is a permanent main-thread tax on a page whose Core Web Vitals
- * are the point, so this draws once on mount and once more per resize. The only
- * requestAnimationFrame in this file is the resize debounce.
- *
- * The field is fully deterministic: no Math.random, no Date.now, no
- * performance.now. The same viewport always produces the same dots.
- */
-
-/** CSS px between grid centres on both axes. 9px yields about 2000 dots on a 1568px hero. */
 const SPACING = 9;
 
-/** Backing store scale. Capped at 2 so dots stay crisp without quadrupling fill cost. */
 const MAX_DPR = 2;
 
-/** Half-width of the crest band in normalised units. Outside it a dot is skipped. */
 const BAND_HALF_WIDTH = 0.34;
 
-/** Fallbacks, used only when the theme custom properties are missing. */
 const FALLBACK_ACCENT = "#f84fcc";
 const FALLBACK_ACCENT_2 = "#00dbe4";
 
-/**
- * Colour zone boundaries along `band`, read from the dim edge inwards.
- *
- * The crest core is magenta and only the band immediately behind it is cyan.
- * The reference puts the accent on the leading edge; mapping cyan to the
- * highest band instead turns the whole wave teal and loses that.
- */
 const ZONE_CYAN = 0.4;
 const ZONE_MAGENTA = 0.72;
 
 type Rgb = readonly [number, number, number];
 
-/**
- * Parses a colour the canvas understands into RGB. The tokens are hex today;
- * anything else is treated as absent so the caller falls back rather than
- * drawing a colour the page never uses.
- */
 function parseColor(value: string): Rgb | null {
   const hex = /^#([0-9a-f]{6})$/i.exec(value.trim());
   if (hex) {
