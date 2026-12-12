@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import re
 
-#: nodes.type vocabulary (D1). Ids embed the type token verbatim.
 NODE_TYPES: frozenset[str] = frozenset(
     {
         "document",
