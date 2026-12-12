@@ -12,13 +12,6 @@ import { SiteFooter } from "@/components/marketing/site-footer";
 import { SiteNav } from "@/components/marketing/site-nav";
 import { ToolSignatures } from "@/components/marketing/tool-signatures";
 
-/**
- * The hero is intentionally outside every Reveal: it is the first paint and
- * must never arrive hidden behind an observer callback.
- *
- * No `<main>` here. The root layout already owns the single main landmark and
- * the skip-link target, so a second one would ship an invalid document.
- */
 export default function Home() {
   return (
     <>
