@@ -30,8 +30,6 @@ from apps.api.ingestion import errors
 REPO_ROOT = Path(__file__).resolve().parents[3]
 API_MD = REPO_ROOT / "docs" / "api.md"
 
-#: The AskResponse shape as frozen in api.md §3. Every key here must still
-#: exist, and no key may be renamed.
 FROZEN_ASK_RESPONSE_KEYS = frozenset(
     {
         "answer_markdown",
@@ -44,8 +42,6 @@ FROZEN_ASK_RESPONSE_KEYS = frozenset(
     }
 )
 
-#: The error codes api.md §1 freezes. A code that is not here has no arm in
-#: a client's error switch.
 FROZEN_ERROR_CODES = frozenset(
     {
         "VALIDATION_ERROR",
@@ -99,11 +95,9 @@ def test_api_v1_snapshot() -> None:
     documented = _api_md_ask_response_keys()
     assert documented, "api.md §3 declares no AskResponse keys"
 
-    # 1. No field was removed or renamed: every frozen key is still there.
     missing = FROZEN_ASK_RESPONSE_KEYS - documented
     assert not missing, f"api.md §3 dropped frozen AskResponse fields: {sorted(missing)}"
 
-    # 2. The code and the document agree.
     assert ASK_RESPONSE_REQUIRED_KEYS <= ASK_RESPONSE_KEYS
     assert FROZEN_ASK_RESPONSE_KEYS <= ASK_RESPONSE_KEYS, (
         "the implementation dropped a frozen AskResponse field"
@@ -113,9 +107,6 @@ def test_api_v1_snapshot() -> None:
         f"{sorted(documented - ASK_RESPONSE_KEYS)}"
     )
 
-    # 3. Additive-only: a key added after the freeze must be OPTIONAL.
-    #    api.md §5 admits new OPTIONAL fields under /v1; a required new key
-    #    breaks a client generated from the frozen shape.
     added = ASK_RESPONSE_KEYS - FROZEN_ASK_RESPONSE_KEYS
     for key in added:
         assert f"{key}?" in API_MD.read_text(encoding="utf-8"), (
@@ -133,7 +124,6 @@ def test_api_v1_error_codes() -> None:
         f"{sorted(FROZEN_ERROR_CODES - documented)}"
     )
 
-    # The codes the agent surfaces must be in the table.
     for error in (
         errors.validation_error("x"),
         errors.not_found("x"),
