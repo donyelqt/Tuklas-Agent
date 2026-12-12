@@ -139,7 +139,6 @@ MEASUREMENT_CLASS: dict[str, str] = {
 
 
 def _measurement_class(family: str) -> str:
-    """The class a family belongs to, or "" when it is classless."""
     return MEASUREMENT_CLASS.get(family, "")
 
 
@@ -220,7 +219,6 @@ class NumericMention:
 
 
 def base_value(mention: NumericMention) -> float:
-    """The quantity in its family's base unit, as a float."""
     group = _UNIT_GROUPS.get(mention.unit)
     factor = group[1] if group is not None else 1.0
     return mention.value * mention.scale * factor
@@ -235,7 +233,6 @@ def _digits_value(token: str) -> float:
 
 
 def _scale_at(tokens: Sequence[tuple[str, int, int]], index: int) -> tuple[int, int]:
-    """The scale word at ``index``, and the index after it."""
     if index < len(tokens):
         word = tokens[index][0].casefold()
         if word in _SCALE_WORDS:
@@ -244,7 +241,6 @@ def _scale_at(tokens: Sequence[tuple[str, int, int]], index: int) -> tuple[int, 
 
 
 def _unit_at(tokens: Sequence[tuple[str, int, int]], index: int) -> tuple[str, int] | None:
-    """The unit word at ``index``, and the index after it."""
     if index >= len(tokens):
         return None
     word = tokens[index][0].casefold()
@@ -256,7 +252,6 @@ def _unit_at(tokens: Sequence[tuple[str, int, int]], index: int) -> tuple[str, i
 
 
 def _spelled_value(tokens: Sequence[tuple[str, int, int]], index: int) -> tuple[float | None, int]:
-    """The value of the run of number words at ``index``, and the index after it."""
     total = 0.0
     current = 0.0
     consumed = False
@@ -296,7 +291,6 @@ def _currency_mention(
     index: int,
     unit: str,
 ) -> tuple[NumericMention, int] | None:
-    """The quantity a currency prefix at ``index`` introduces, if it has digits."""
     if index + 1 >= len(tokens):
         return None
     token = tokens[index + 1][0]
@@ -386,7 +380,6 @@ def numeric_mentions(text: str) -> list[NumericMention]:
 
 
 def _comparable_values(text: str) -> dict[str, set[float]]:
-    """The text's quantities, grouped by unit family and reduced to base units."""
     grouped: dict[str, set[float]] = {}
     for mention in numeric_mentions(text):
         entry = _UNIT_GROUPS.get(mention.unit)
@@ -397,13 +390,6 @@ def _comparable_values(text: str) -> dict[str, set[float]]:
 
 
 def numeric_consistency(sentence: str, node_text: str) -> tuple[int, int]:
-    """(checked, mismatched) unit families between a sentence and its node.
-
-    A family is CHECKED only when both sides state a quantity in it, and it
-    is MISMATCHED only when no value the sentence states equals a value the
-    node states in that family. A family the node says nothing about is
-    undecided: the node cannot contradict a quantity it never mentions.
-    """
     stated = _comparable_values(sentence)
     supported = _comparable_values(node_text)
     checked = 0
@@ -423,14 +409,6 @@ def numeric_consistency(sentence: str, node_text: str) -> tuple[int, int]:
 
 
 def _answer_consistency(claims: Sequence[ClaimVerification]) -> tuple[int, int]:
-    """(checked, mismatched) unit families across the whole answer.
-
-    A family is CHECKED when two or more claims state a quantity in it, and
-    MISMATCHED when no single value is shared across all of them. A family
-    with a quantity in only one claim is undecided: one claim cannot
-    contradict itself, so it contributes neither to the check nor to the
-    mismatch count.
-    """
     by_family: dict[str, list[frozenset[float]]] = {}
     for claim in claims:
         for group, values in claim.values.items():
@@ -498,7 +476,6 @@ def numeric_unsupported(sentence: str, node_text: str) -> tuple[int, int]:
 
 @dataclass(frozen=True)
 class EvidenceNode:
-    """A cited node as the verification reads it: its own heading and text."""
 
     node_id: str
     title: str
@@ -529,18 +506,10 @@ def article_consistency(sentence: str, node: EvidenceNode) -> tuple[int, int]:
 
 
 def is_negated(text: str) -> bool:
-    """Whether a text carries a negation token."""
     return any(word in _NEGATION_TOKENS for word in _WORD_RE.findall(text.casefold()))
 
 
 def polarity_consistency(sentence: str, node_text: str) -> tuple[int, int]:
-    """(checked, mismatched): does the node's closest sentence agree on polarity?
-
-    The node is read sentence by sentence, and the comparison uses the
-    sentence closest to the claim. If no node sentence reaches
-    :data:`POLARITY_MIN_SIMILARITY`, the two texts are not about the same
-    proposition and the check is undecided rather than failed.
-    """
     best_score = 0.0
     best_sentence = ""
     for candidate in split_sentences(node_text):
@@ -555,7 +524,6 @@ def polarity_consistency(sentence: str, node_text: str) -> tuple[int, int]:
 
 @dataclass(frozen=True)
 class ClaimVerification:
-    """One cited claim, checked against the node its marker names."""
 
     marker: int
     node_id: str
@@ -573,7 +541,6 @@ class ClaimVerification:
 
     @property
     def consistent(self) -> bool:
-        """True when the claim is supported and no check found a mismatch."""
         return (
             self.supported
             and self.numeric_mismatches == 0
@@ -595,7 +562,6 @@ class ClaimVerification:
 
 @dataclass(frozen=True)
 class AnswerVerification:
-    """One answer's verification record, as the run stores and aggregates it."""
 
     answerable: bool
     insufficient: bool
@@ -621,21 +587,18 @@ class AnswerVerification:
 
     @property
     def claim_citation_coverage(self) -> float:
-        """The fraction of cited claim checks the cited nodes support."""
         if not self.n_cited_claim_checks:
             return 0.0
         return self.n_cited_claims_supported / self.n_cited_claim_checks
 
     @property
     def gold_citation_recall(self) -> float | None:
-        """The fraction of gold nodes the answer cites, or None without golds."""
         if not self.n_gold_nodes:
             return None
         return self.n_gold_nodes_cited / self.n_gold_nodes
 
     @property
     def gold_citation_precision(self) -> float | None:
-        """The fraction of cited nodes that are gold, or None without citations."""
         if not self.n_citations:
             return None
         return self.n_gold_nodes_cited / self.n_citations
@@ -675,12 +638,6 @@ def verify_claim(
     *,
     threshold: int = DEFAULT_FUZZY_THRESHOLD,
 ) -> ClaimVerification:
-    """Check one cited claim against the node its marker names.
-
-    A marker that names no citation, or a citation to a node the store does
-    not have, arrives here as ``node=None``: the claim is unsupported and no
-    comparison is attempted, because there is nothing to compare it with.
-    """
     if node is None:
         return ClaimVerification(
             marker=marker,
