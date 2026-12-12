@@ -30,15 +30,10 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-#: The K values evaluation.md §3 reports. Recall is reported at all four,
-#: Precision at every K (the contract in api.md §4 names precision@{1,5},
-#: and the extra values cost nothing and make the curve readable).
 DEFAULT_K_VALUES: tuple[int, ...] = (1, 3, 5, 10)
 
-#: The primary K: Recall@5 (evaluation.md §3, "Primary metric").
 PRIMARY_K = 5
 
-#: MRR's cut-off (evaluation.md §3: MRR@10).
 MRR_CUTOFF = 10
 
 
