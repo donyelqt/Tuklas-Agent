@@ -1,11 +1,8 @@
 @import "tailwindcss";
 
-/*
- * Theme contract (DESIGN.md section 3, 4, 5). Token names are load-bearing:
- * every marketing component is written against these exact names.
- */
+
 @theme {
-  /* ink ramp, cool graphite */
+
   --color-ink-0: #050507;
   --color-ink-1: #0a0a0c;
   --color-ink-2: #101014;
@@ -15,61 +12,30 @@
   --color-ink-7: #c3c4c7;
   --color-ink-9: #f5f5f5;
 
-  /* accents */
+
   --color-accent: #f84fcc;
   --color-accent-2: #00dbe4;
 
-  /* semantic */
+
   --color-rule: oklch(100% 0 0 / .08);
   --color-rule-strong: oklch(100% 0 0 / .14);
   --color-selection: oklch(70% .24 340 / .32);
 
-  /*
-   * One typeface on every operating system.
-   *
-   * Geist and JetBrains Mono lead. They are self-hosted, OFL licensed, and they
-   * render identically on macOS, Windows and Linux, so the page's typography
-   * does not change with the visitor's hardware. Geist is a neo-grotesk built
-   * against the same brief as San Francisco, and it is the closest freely
-   * licensed match available.
-   *
-   * The Apple system families sit behind them as the fallback, which is the
-   * correct order for a different reason than preference: if the webfont ever
-   * fails to load, an Apple visitor degrades to real SF Pro rather than to a
-   * generic serif. Everyone else falls through to their platform's UI font.
-   *
-   * No Apple font file is committed or fetched. Apple's Design Resources License
-   * section 2B forbids embedding SF Pro and using it to display website content,
-   * and the SF Pro installer restricts it to Apple-platform interface mockups.
-   * Naming a family only asks the visitor's own operating system for a font it
-   * already has installed, which is legal and is what apple.com relies on. That
-   * is the whole reason SF Pro appears here at all, and it appears only as a
-   * fallback behind a webfont that always wins.
-   */
+
   --font-sans: var(--font-geist-sans), -apple-system, BlinkMacSystemFont,
     "SF Pro Text", "SF Pro", ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), var(--font-jetbrains-mono-full),
     SFMono-Regular, "SF Mono", ui-monospace, monospace;
-  /*
-   * Terminal-art stack. The Google-served latin subset of JetBrains Mono
-   * carries no box-drawing glyphs, and next/font's synthetic fallback face
-   * (local Arial, no unicode-range) shadows any later family in the stack
-   * for those codepoints, so box characters rendered proportional and the
-   * ASCII grid broke. The full OFL TTF leads this stack instead, so every
-   * glyph in the drawing comes from one monospaced font.
-   */
+
   --font-term: var(--font-jetbrains-mono-full), ui-monospace, monospace;
 
-  /* z-index scale (DESIGN.md section 5) */
+
   --z-nav: 40;
   --z-overlay: 60;
   --z-grain: 70;
 }
 
-/*
- * Runtime values, not design tokens: the z-index scale declared once as plain
- * custom properties so components can read it without a Tailwind utility.
- */
+
 :root {
   --z-base: 0;
   --z-nav: 40;
@@ -101,11 +67,7 @@
     outline-offset: 2px;
   }
 
-  /*
-   * No-JavaScript fallback: `.reveal` elements are server-rendered in their
-   * hidden state and only revealed by an IntersectionObserver in the client,
-   * so with scripting off they would never become visible.
-   */
+
   @media (scripting: none) {
     .reveal {
       opacity: 1 !important;
@@ -125,12 +87,7 @@
   }
 }
 
-/*
- * The explorer's light theme. The marketing route is dark-locked
- * (DESIGN.md section 3); this block is scoped to the explorer route by the
- * `data-explorer-theme` attribute that only the explorer runtime sets, so
- * the landing page cannot be re-themed by it.
- */
+
 html[data-explorer-theme="light"] {
   color-scheme: light;
 
