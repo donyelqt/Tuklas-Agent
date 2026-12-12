@@ -52,18 +52,6 @@ from apps.api.ingestion.service import DB_PATH as DEFAULT_DB_PATH
 
 _LOG = logging.getLogger(__name__)
 
-#: The AskResponse keys (api.md sec 3).
-#:
-#: ``tokens_source`` is OPTIONAL and is only present when the token counts
-#: are not provider-reported. api.md sec 5 allows additive changes under
-#: /v1 only for OPTIONAL fields - a required new key is a strict-schema
-#: break, and a client generated from the 7-key shape would fail
-#: validation on the extra key under additionalProperties: false.
-#:
-#: So the key is absent when there is nothing to disambiguate (the provider
-#: reported the counts, or the shape is consumed by a caller that predates
-#: the label) and present - carrying "estimated" - exactly when a consumer
-#: could otherwise mistake a character-count heuristic for measured usage.
 ASK_RESPONSE_KEYS = frozenset(
     {
         "answer_markdown",
@@ -77,7 +65,6 @@ ASK_RESPONSE_KEYS = frozenset(
     }
 )
 
-#: The keys every AskResponse carries, whatever the token source.
 ASK_RESPONSE_REQUIRED_KEYS = frozenset(
     {
         "answer_markdown",
@@ -91,13 +78,6 @@ ASK_RESPONSE_REQUIRED_KEYS = frozenset(
 )
 
 
-#: How the token counts in an AskResponse were produced.
-#:
-#: "estimated" — a character-count heuristic (chars // 4) over the evidence
-#: payload and the rendered answer. It is NOT a provider token count: no model
-#: was called, and the "input" side is the size of the evidence, not the size
-#: of a prompt. Day 4 replaces it with the provider's own usage numbers.
-#: "provider" — the LLM backend reported the counts.
 TOKENS_SOURCE_ESTIMATED = "estimated"
 TOKENS_SOURCE_PROVIDER = "provider"
 
@@ -135,15 +115,6 @@ def _build_response(
     mistake the estimate for measured usage.
     """
     insufficient = bool(state.get("insufficient"))
-    # api.md sec 3: the abstention returns the SAME shape with
-    # answer_markdown=canned text, citations=[], evidence_ids=[],
-    # insufficient=true.
-    #
-    # The evidence ids are the nodes the answer's CITATIONS point at - what
-    # the answer actually rests on, not the whole retrieval window. A client
-    # rendering "8 sources" for an answer that cites 2 would be reporting
-    # the window, not the grounding. The SSE `evidence` event still carries
-    # the full kept set, because that event IS the retrieval report.
     evidence_ids = [] if insufficient else [
         str(citation.get("node_id"))
         for citation in (state.get("citations", []) or [])
@@ -164,17 +135,8 @@ def _build_response(
     if source == TOKENS_SOURCE_PROVIDER and (
         isinstance(tokens_in, int) and isinstance(tokens_out, int)
     ):
-        # The provider's own counts, recorded by the generation layer. BOTH
-        # must be present: a provider that reported only one of them left the
-        # other side unknown, and publishing a hard 0 for it under a
-        # "provider" label would present a fabricated zero as measured usage.
         counts = {"in": int(tokens_in), "out": int(tokens_out)}
     else:
-        # The provider reported NO counts (a truncated stream, a backend that
-        # does not send them). Publishing zeros with tokens_source="provider"
-        # would present LOST counts as MEASURED usage, which is worse than an
-        # estimate because it looks real. Fall back to the estimate and say
-        # so.
         source = TOKENS_SOURCE_ESTIMATED
         counts = {"in": _approx_tokens(in_chars), "out": _approx_tokens(out_chars)}
 
@@ -187,9 +149,6 @@ def _build_response(
         "tokens": counts,
         "insufficient": insufficient,
     }
-    # The label is present exactly when it is needed, and it is an OPTIONAL
-    # field (api.md sec 5), so a client built against the 7-key shape still
-    # validates.
     if source is not None:
         response["tokens_source"] = source
     return response
@@ -226,21 +185,11 @@ def run_ask(
     becomes a 500 rather than a traceback.
     """
     start = time.perf_counter()
-    # The REAL generator by default. The model-free stub applies no advice
-    # oracle and no refusal path, so a request answered through it would
-    # bypass the safety machinery the generation layer exists to provide.
-    # The stub is explicit opt-in, for the tests that want a deterministic
-    # answer.
     try:
         gen: Generator = (
             generator if generator is not None else _default_generator()
         )
     except ValueError as err:
-        # A MISCONFIGURED backend is a server fault, not a bad body: the
-        # caller sent a fine request and the server cannot serve it. It must
-        # not escape as a raw ValueError (the app's catch-all would turn it
-        # into a 500 with a traceback-free body, but the typed error is
-        # clearer about what went wrong).
         _LOG.error("the configured LLM backend is unusable: %s", err)
         raise errors.ApiError(
             "INTERNAL_ERROR", "internal server error", 500, {}
@@ -256,25 +205,14 @@ def run_ask(
     except errors.ApiError:
         raise
     except ValueError as err:
-        # A bad body is a 422, not a 500. The SSE surface already mapped it
-        # that way; the sync surface must agree, or one endpoint contract
-        # would answer the same request two different ways.
         raise errors.validation_error(str(err)) from err
     except Exception as exc:  # pragma: no cover - defensive
-        # The app-level handler's convention (apps/api/api/app.py): a 500
-        # carries an EMPTY details object. str(exc) would leak the internal
-        # message - a filesystem path, a SQLite error, a JSON parse position -
-        # to the client, and api.md sec 1 says "no traceback leaks". The
-        # exception is logged, not returned.
         _LOG.exception("agent loop failed")
         raise errors.ApiError(
             "INTERNAL_ERROR", "internal server error", 500, {}
         ) from exc
     latency_ms = int((time.perf_counter() - start) * 1000)
     response = _build_response(cast(AgentState, final), latency_ms)
-    # ADR-004: the run is recorded, so a run can be named and compared.
-    # The trace is best-effort: a trace that cannot be written must not cost
-    # the caller its answer.
     record_ask(
         document_id,
         question,
@@ -301,17 +239,11 @@ def iter_sse_events(
 
     On failure exactly one ``error`` event is yielded and iteration stops.
     """
-    # The REAL generator by default. The model-free stub applies no advice
-    # oracle and no refusal path, so a request answered through it would
-    # bypass the safety machinery the generation layer exists to provide.
-    # The stub is explicit opt-in, for the tests that want a deterministic
-    # answer.
     try:
         gen: Generator = (
             generator if generator is not None else _default_generator()
         )
     except ValueError as err:
-        # A misconfigured backend is a server fault, not a bad body.
         _LOG.error("the configured LLM backend is unusable: %s", err)
         yield {
             "event": "error",
@@ -332,19 +264,8 @@ def iter_sse_events(
 
     emitted_trace = 0
     plan_sent = False
-    # The agent's own elapsed time, EXCLUDING the time the consumer spends
-    # between events. A streaming surface cannot run ahead of its consumer:
-    # the generator is suspended at each yield, so wall-clock around the
-    # stream measures the consumer as much as the agent.
-    #
-    # The clock is therefore re-anchored every time the generator RESUMES
-    # (i.e. right after a yield returns). The time from a resume to the next
-    # chunk arriving is the graph's own work, with the consumer's think-time
-    # already excluded - the consumer was not running during it.
     agent_elapsed_ms = 0
     last_resume = time.perf_counter()
-    # The stream yields the accumulated state per node; the last chunk is the
-    # final state. Typed as AgentState so _build_response stays strict.
     final_state: AgentState = state
 
     try:
@@ -354,8 +275,6 @@ def iter_sse_events(
                 if not isinstance(delta, dict):
                     continue
                 final_state = AgentState(**delta)
-                # The graph produced this node's output: that is agent work,
-                # and the interval since the last resume is exactly it.
                 now = time.perf_counter()
                 agent_elapsed_ms += int((now - last_resume) * 1000)
                 if not plan_sent:
@@ -364,10 +283,7 @@ def iter_sse_events(
                         "sub_questions": list(delta.get("sub_questions", [])),
                     }
                     plan_sent = True
-                    # The generator is suspended here; the consumer's time
-                    # starts now and must not be counted.
                     last_resume = time.perf_counter()
-                # Emit each tool trace entry exactly once, as it appears.
                 trace = delta.get("trace", [])
                 for entry in trace[emitted_trace:]:
                     tool = entry.get("tool")
@@ -397,8 +313,6 @@ def iter_sse_events(
         }
         return
     except Exception:  # pragma: no cover - defensive
-        # Same rule as the sync path: the details stay empty and the
-        # exception is logged rather than returned.
         _LOG.exception("agent loop failed")
         yield {
             "event": "error",
@@ -411,11 +325,8 @@ def iter_sse_events(
         return
 
     if not plan_sent:
-        # A plan that produced no events at all (an invalid plan) still owes
-        # the client its plan event.
         yield {"event": "plan", "sub_questions": []}
 
-    # evidence{evidence_ids, insufficient}
     evidence: dict[str, Any] = final_state.get("evidence", {})
     insufficient = bool(final_state.get("insufficient"))
     evidence_ids = [] if insufficient else _kept_node_ids(evidence)
@@ -425,37 +336,17 @@ def iter_sse_events(
         "insufficient": insufficient,
     }
 
-    # token{text}* — only a real answer carries tokens.
-    #
-    # The deltas are the PROVIDER'S, recorded by the generation layer in the
-    # order the backend emitted them - not a slicing of a finished string.
-    # (The Day-3 implementation cut the finished answer into 80-character
-    # pieces, which looked streamed but was not.)
-    #
-    # They arrive in a BURST, not live: the advice oracle has to see the whole
-    # text before any of it can be released, so the generation layer buffers
-    # the deltas. See the module docstring.
     answer = final_state.get("answer_md", CANNED_ABSTENTION)
     if not insufficient and answer and answer != CANNED_ABSTENTION:
         chunks = list(final_state.get("_gen_stream", []) or [])
         if not chunks:
-            # No provider deltas were recorded (a model-free generator): fall
-            # back to the answer as one delta, so the client still receives the
-            # text and the concatenation is still the answer.
             chunks = [answer]
         for chunk in chunks:
             if chunk:
                 yield {"event": "token", "text": str(chunk)}
 
-    # The measured latency is the time the AGENT spent, not the time the
-    # consumer took to read the stream: a slow client must not inflate the
-    # system's reported latency (evaluation.md sec 5 reports latency as a
-    # system metric). The clock stops when the graph does.
     latency_ms = agent_elapsed_ms
     response = _build_response(final_state, latency_ms)
-    # ADR-004: the run is recorded in EVERY ask trace, and the SSE surface
-    # is the path the product uses (PLAN.md Day 5 builds the web client on
-    # /v1/ask/stream). The trace is best-effort: it cannot fail the stream.
     record_ask(
         document_id,
         question,
