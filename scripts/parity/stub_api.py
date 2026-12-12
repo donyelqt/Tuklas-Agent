@@ -300,12 +300,11 @@ STEPS: list[dict[str, Any]] = [
 
 
 class Handler(BaseHTTPRequestHandler):
-    """The stub's request handler."""
 
     protocol_version = "HTTP/1.1"
 
     def log_message(self, fmt: str, *args: Any) -> None:
-        """Stay quiet: the harness reads stdout for its own markers."""
+        pass
 
     def _send(self, status: int, body: Any, content_type: str = "application/json") -> None:
         payload = body if isinstance(body, bytes) else json.dumps(body).encode("utf-8")
