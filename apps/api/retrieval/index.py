@@ -79,7 +79,6 @@ def in_lex_corpus(node_type: str, text: str) -> bool:
 
 
 def _iter_nodes(conn: sqlite3.Connection, doc_id: str) -> Iterator[sqlite3.Row]:
-    """Yield node rows for one document in tree order (depth, position)."""
     return iter(
         conn.execute(
             "SELECT id, parent_id, type, title, text, depth, position"
