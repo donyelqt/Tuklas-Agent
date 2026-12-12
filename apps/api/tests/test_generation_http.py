@@ -81,8 +81,6 @@ class _Recorder:
                 self.end_headers()
                 self.wfile.write(encoded)
 
-        # Port 0: the OS picks a free port, so the test never fights a
-        # running service for one.
         self._server = HTTPServer(("127.0.0.1", 0), Handler)
         port = self._server.server_address[1]
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
@@ -130,11 +128,9 @@ def test_generation_request_carries_the_pinned_sampling_parameters(
     assert body["stream"] is False
     assert body["options"]["temperature"] == 0.0
     assert body["options"]["seed"] == 42
-    # The recorded result matches what was sent.
     assert result.temperature == 0.0
     assert result.seed == 42
     assert result.model == "recorded-model"
-    # The provider's own counts are read from the response.
     assert result.prompt_tokens == 11
     assert result.completion_tokens == 3
     assert result.text == "Hello world"
@@ -151,10 +147,8 @@ def test_generation_stream_request_sets_the_stream_flag(recorder: Any) -> None:
     assert body["stream"] is True
     assert body["options"]["seed"] == 42
     assert body["options"]["temperature"] == 0.0
-    # The deltas are the backend's, in its order.
     assert chunks == ["Hel", "lo ", "world"]
     assert result.text == "Hello world"
-    # The counters come from the final streamed object.
     assert result.prompt_tokens == 11
     assert result.completion_tokens == 3
 
@@ -196,10 +190,8 @@ def test_generation_a_per_call_seed_overrides_the_instance(recorder: Any) -> Non
     options = recorder.requests[-1]["options"]
     assert options["seed"] == 99
     assert options["temperature"] == 0.7
-    # The recorded result carries what was SENT, not the instance's values.
     assert result.seed == 99
     assert result.temperature == 0.7
-    # A call without overrides uses the instance's.
     llm.generate("the question")
     assert recorder.requests[-1]["options"]["seed"] == 42
     assert recorder.requests[-1]["options"]["temperature"] == 0.0
@@ -335,8 +327,6 @@ def test_generation_a_closed_port_fails_fast(recorder: Any) -> None:
 
     from apps.api.ingestion import errors
 
-    # A socket that is bound and immediately closed gives a port nothing is
-    # listening on.
     probe = socket.socket()
     probe.bind(("127.0.0.1", 0))
     port = probe.getsockname()[1]
