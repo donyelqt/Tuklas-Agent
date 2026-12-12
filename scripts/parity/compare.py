@@ -44,7 +44,6 @@ from PIL import Image, ImageChops
 
 
 def load_rects(candidate_dir: str) -> dict[str, dict[str, list[int]]]:
-    """Read the rectangles the capture measured, if it recorded any."""
     path = os.path.join(candidate_dir, "rects.json")
     if not os.path.exists(path):
         return {}
@@ -59,7 +58,6 @@ def compare_pair(
     threshold: int,
     rects: dict[str, list[int]] | None = None,
 ) -> dict[str, Any]:
-    """Compare one pair and write the diff image."""
     baseline = Image.open(baseline_path).convert("RGB")
     candidate = Image.open(candidate_path).convert("RGB")
     if baseline.size != candidate.size:
