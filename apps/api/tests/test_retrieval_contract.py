@@ -88,7 +88,6 @@ def _fitz() -> ModuleType:
 
 
 def _write_pdf(path: Path) -> None:
-    """The synthetic statute: one page per article, a heading and a body."""
     fitz = _fitz()
     document = fitz.open()
     for heading, body in SYNTHETIC_ARTICLES:
@@ -104,7 +103,6 @@ def _write_pdf(path: Path) -> None:
 def synthetic(
     tmp_path_factory: pytest.TempPathFactory,
 ) -> Iterator[SimpleNamespace]:
-    """A synthetic document, ingested and indexed, with the runtime lex path."""
     import shutil
 
     import apps.api.retrieval.scoring as scoring
@@ -186,15 +184,6 @@ def test_the_query_side_of_the_rule_is_implemented(synthetic: SimpleNamespace) -
 
 
 def test_the_heading_line_is_part_of_the_stored_body(synthetic: SimpleNamespace) -> None:
-    """The parser stores the heading at the START of the node's body.
-
-    This is the DOCUMENT-side fact the corrected documentation rests on,
-    and it is the reason a heading's ordinary words are lexical surface.
-    The failing version of this test: a parser that stripped the heading
-    from the body would make the ORIGINAL documentation true, and the
-    documentation would then have to change back. This test fails if that
-    happens, so the change cannot land silently.
-    """
     rows = _rows(
         synthetic.db,
         "SELECT id, title, text FROM nodes WHERE document_id = ? AND type = 'article'"
@@ -303,7 +292,6 @@ def test_the_retrieval_contract_test_exists_for_the_real_corpus() -> None:
 
 
 def _report_text() -> str:
-    """A report over a synthetic aggregates payload, with both arms."""
     aggregates = {
         "arms": {
             "tuklas": {
@@ -482,13 +470,6 @@ def test_the_report_publishes_each_arms_corpus_size_and_surface() -> None:
 
 
 def test_the_report_discloses_the_surface_even_without_the_arm_own_keys() -> None:
-    """The surface is disclosed even if the arm does not name one itself.
-
-    The report must never be SILENT about what an arm scores, so the
-    surface has a fallback: the arm's own ``surface`` key when it has
-    one, and a description derived from the arm's own ``dense`` flag when
-    it does not.
-    """
     text = eval_report.render_report(
         evaluation_id="eval_contract",
         config={"config": {}, "config_id": "cfg_x", "k": [1, 3, 5, 10]},
@@ -577,12 +558,6 @@ def test_the_report_says_the_two_latencies_are_different_units_of_work() -> None
 
 
 def test_the_report_still_states_no_verdict() -> None:
-    """The new disclosures must not turn the report into a verdict.
-
-    The report's one job is to publish both arms' numbers without naming
-    a winner, and every disclosure added to it is a disclosure ABOUT the
-    measurement, not a claim about the outcome.
-    """
     text = _report_text()
     lowered = text.lower()
     for forbidden in (
@@ -621,15 +596,6 @@ def test_the_report_discloses_the_unchecked_generation_reproducibility() -> None
 
 
 def test_the_store_docstring_describes_the_incremental_write() -> None:
-    """The store's module docstring must not claim one transaction.
-
-    The failing version of this test: the docstring said "The write is ONE
-    transaction per evaluation: the run row and all its per-question rows
-    land together, so a reader never sees a run whose metrics exist but
-    whose questions do not". The runner writes per-question rows
-    incrementally and the run row LAST, so an interrupted run leaves rows
-    with no run row, and the docstring was false.
-    """
     docstring = eval_store.__doc__ or ""
     assert "ONE transaction" not in docstring, (
         "the store's docstring still claims the write is one transaction; "
@@ -646,13 +612,6 @@ def test_the_store_docstring_describes_the_incremental_write() -> None:
 
 
 def test_the_write_order_is_incremental_and_the_run_row_is_last() -> None:
-    """The code does what the corrected docstring says.
-
-    The docstring is a claim about the code, so the code is checked
-    against it: the runner appends the per-question rows as it goes
-    (``write_evaluation_rows``) and writes the run row at the end
-    (``write_evaluation`` with an empty row list).
-    """
     from apps.api.evaluation import runner as eval_runner
 
     runner_source = Path(eval_runner.__file__).read_text(encoding="utf-8")
