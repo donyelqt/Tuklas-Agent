@@ -17,11 +17,6 @@ const CLASS_BY_GROUP: Record<string, string> = {
   plain: PLAIN,
 };
 
-/**
- * Splits Python signature text into typed tokens. Every input character ends
- * up in exactly one output token, in order, so the rendered result stays
- * selectable and copyable as the original plain text.
- */
 function tokenize(source: string): Array<{ kind: string; text: string }> {
   const tokens: Array<{ kind: string; text: string }> = [];
   TOKEN.lastIndex = 0;
