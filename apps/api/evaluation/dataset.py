@@ -71,12 +71,7 @@ _TOKEN_RE = re.compile(r"[a-z0-9]+")
 
 
 class DatasetError(Exception):
-    """The dataset is invalid. A loud failure, naming the offending rows.
-
-    Every message names the questions involved. "Invalid dataset" without a
-    question id is not actionable: the whole point of raising is that
-    someone can go and look at the offending row.
-    """
+    pass
 
 
 @dataclass(frozen=True)
@@ -98,7 +93,6 @@ class Question:
     notes: str = ""
 
     def to_dict(self) -> dict[str, Any]:
-        """The row as the committed JSON file spells it."""
         return {
             "id": self.id,
             "question": self.question,
@@ -113,7 +107,6 @@ class Question:
 
 @dataclass(frozen=True)
 class Dataset:
-    """A loaded split: its rows, its name, and the metadata around it."""
 
     name: str
     questions: list[Question]
@@ -122,11 +115,9 @@ class Dataset:
     notes: str = ""
 
     def by_id(self) -> dict[str, Question]:
-        """The rows keyed by question id."""
         return {question.id: question for question in self.questions}
 
     def to_dict(self) -> dict[str, Any]:
-        """The split as the committed JSON file spells it."""
         return {
             "name": self.name,
             "snapshot_id": self.snapshot_id,
@@ -137,18 +128,11 @@ class Dataset:
 
 
 def _require(condition: bool, message: str) -> None:
-    """Raise :class:`DatasetError` with ``message`` when ``condition`` is false."""
     if not condition:
         raise DatasetError(message)
 
 
 def parse_question(raw: Any, *, where: str) -> Question:
-    """One JSON row into a :class:`Question`, or a loud failure.
-
-    The row is validated field by field, and the message names the field
-    AND the row, because a dataset file with one malformed row must be
-    fixable without reading the whole file.
-    """
     _require(isinstance(raw, dict), f"{where}: a question row must be an object")
     assert isinstance(raw, dict)
 
@@ -226,7 +210,6 @@ def parse_question(raw: Any, *, where: str) -> Question:
 
 
 def parse_dataset(raw: Any, *, name: str) -> Dataset:
-    """A whole split file into a :class:`Dataset`, or a loud failure."""
     _require(isinstance(raw, dict), f"{name}: a split file must be a JSON object")
     assert isinstance(raw, dict)
     _require("questions" in raw, f"{name}: the split file has no 'questions' key")
@@ -260,11 +243,6 @@ def parse_dataset(raw: Any, *, name: str) -> Dataset:
 
 
 def load_dataset(path: str | Path) -> Dataset:
-    """Load one split file from disk.
-
-    The split's own name is the file's stem, so ``dev.json`` is the ``dev``
-    split.
-    """
     file_path = Path(path)
     try:
         raw = json.loads(file_path.read_text(encoding="utf-8"))
@@ -276,7 +254,6 @@ def load_dataset(path: str | Path) -> Dataset:
 
 
 def load_split(directory: str | Path, split: str) -> Dataset:
-    """Load ``<directory>/<split>.json``."""
     return load_dataset(Path(directory) / f"{split}.json")
 
 
@@ -467,17 +444,6 @@ def validate_against_corpus(
 
 
 def content_tokens(text: str) -> list[str]:
-    """The tokens of a question that carry its CONTENT.
-
-    A content token is an alphanumeric run that is not pure punctuation and
-    not a bare number. The bare numbers are excluded because an
-    unanswerable question that names a provision is not out-of-domain: the
-    corpus has that provision, and the identifier channel would find it.
-
-    The check that matters is :func:`check_unanswerable_absence`, and it
-    uses the SAME tokenization the corpus scan uses, so a token is absent
-    only when the corpus genuinely does not contain it in any form.
-    """
     tokens: list[str] = []
     for token in _TOKEN_RE.findall(text.lower()):
         if token.isdigit():
@@ -490,17 +456,6 @@ def check_unanswerable_absence(
     dataset: Dataset,
     corpus_vocabulary: set[str],
 ) -> list[str]:
-    """Every content token of every unanswerable row must be ABSENT.
-
-    ``corpus_vocabulary`` is the set of tokens the corpus contains, in the
-    corpus's own tokenization. A token that is present makes the row
-    answerable-by-vocabulary, and the abstention metric then measures the
-    dataset rather than the system.
-
-    Returns the offending question ids. The caller decides whether to
-    raise; the function itself does not raise, so a caller can report the
-    whole list at once.
-    """
     offenders: list[str] = []
     for question in dataset.questions:
         if question.answerable:
