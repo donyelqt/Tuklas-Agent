@@ -61,7 +61,6 @@ def canonical_locator(printed: str) -> str:
 
 
 def node_id(doc_slug: str, node_type: str, locator: str | None) -> str:
-    """Build one node id; raises ValueError on any grammar violation."""
     if node_type not in NODE_TYPES:
         raise ValueError(f"unknown node type: {node_type!r}")
     if not _SLUG_RE.fullmatch(doc_slug):
