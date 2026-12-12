@@ -21,7 +21,6 @@ from typing import Any, TypedDict
 
 
 class AgentState(TypedDict, total=False):
-    """Mutable graph state. ``total=False``: a node may write any subset."""
 
     question: str
     document_id: str
