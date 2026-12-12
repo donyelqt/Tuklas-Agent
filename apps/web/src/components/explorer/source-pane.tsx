@@ -1,14 +1,6 @@
 import { explorer } from "@/lib/explorer-copy";
 import type { NodeSource } from "./types";
 
-/**
- * The source pane: the text of one node, its page span and its hierarchy
- * path.
- *
- * The data is the real response of `GET /v1/nodes/{id}/source`
- * (docs/api.md section 3): the node text, the page range, and the
- * hierarchy path as the ancestor titles, root first.
- */
 export function SourcePane({
   source,
   loading,
@@ -37,9 +29,7 @@ export function SourcePane({
 
       <div className="min-h-0 flex-1 overflow-auto">
         {error !== null ? (
-          // The source failure belongs to the source pane. It used to
-          // share the ask error, so a failed fetch and a failed answer
-          // were rendered in the same place as the same banner.
+
           <div role="alert" className="px-4 py-6">
             <h3 className="font-mono text-[11px] tracking-[0.18em] text-ink-7 uppercase">
               {explorer.source.failureTitle}
@@ -62,15 +52,6 @@ export function SourcePane({
   );
 }
 
-/**
- * The detail of one node: its id, its page span, its hierarchy path and
- * its text.
- *
- * It is a separate export because the chat view shows the cited node
- * inline, and the two views have to agree about what a citation refers
- * to. Rendering the detail twice would let the explorer's source pane and
- * the chat's inline source drift apart.
- */
 export function SourceDetail({ source }: { source: NodeSource }) {
   return (
     <>
