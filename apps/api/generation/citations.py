@@ -22,13 +22,6 @@ from typing import Any
 
 
 def _kept_by_id(evidence: dict[str, Any]) -> dict[str, dict[str, Any]]:
-    """The kept evidence items, keyed by node id.
-
-    ``evidence`` is the select_evidence payload (``{'kept': [...]}``). A
-    payload that is already keyed by node id is accepted as well, so the
-    lookup does not depend on which of the two shapes the caller holds.
-    Only items that carry a node id are indexed; anything else is ignored.
-    """
     if not isinstance(evidence, dict):
         return {}
     kept = evidence.get("kept")
@@ -48,7 +41,6 @@ def _kept_by_id(evidence: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
 
 def _label(item: dict[str, Any], node_id: str) -> str:
-    """The citation label: the evidence's title, or the node id when it has none."""
     for key in ("title", "label"):
         value = item.get(key)
         if isinstance(value, str) and value:
@@ -57,7 +49,6 @@ def _label(item: dict[str, Any], node_id: str) -> str:
 
 
 def _page(item: dict[str, Any], key: str) -> int | None:
-    """A page number from the evidence, or None when the evidence has none."""
     value = item.get(key)
     if isinstance(value, bool):
         return None
