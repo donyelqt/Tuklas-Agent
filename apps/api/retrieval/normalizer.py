@@ -114,7 +114,6 @@ def expand_range(s: str) -> list[str]:
 
 
 def _canon_number(raw: str) -> str:
-    """Compact a printed number: drop whitespace and fold "(a)" onto digits."""
     compact = re.sub(r"\s+", "", raw.lower())
     return _PAREN_SUFFIX_RE.sub(r"\1", compact)
 
@@ -149,13 +148,6 @@ def _coordinated_numbers(s: str, after: int) -> list[str]:
 
 
 def _label_spans(s: str) -> list[tuple[str, float, int]]:
-    """Every label span in raw text: (label, level, start offset).
-
-    The span's start offset is what lets ``own_identity`` ask "is this
-    label at the START of the text?", which is how an owned heading is told
-    apart from a cited provision. The label grammar lives here and ONLY
-    here, so ownership and extraction cannot drift apart.
-    """
     found: list[tuple[str, float, int]] = []
     for m in _LABEL_SPAN_RE.finditer(s):
         canon = _CANON_MAP[m.group(0).split()[0].strip(".").lower()]
