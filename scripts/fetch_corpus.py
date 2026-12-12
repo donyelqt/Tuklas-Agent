@@ -87,26 +87,12 @@ def _sha256(path: Path) -> str:
 
 
 def _is_transient(exc: OSError) -> bool:
-    """Whether asking again has any chance of a different answer.
-
-    An HTTPError is the host's own verdict, so only the statuses that mean
-    "not now" are worth retrying. Anything else that lands here is a
-    URLError (DNS, refused connection, reset, read timeout) or an OSError
-    from the socket: a failure of the HOST or of the path to it rather than
-    of the request, and exactly the case a retry is for.
-    """
     if isinstance(exc, urllib.error.HTTPError):
         return exc.code in TRANSIENT_HTTP_STATUS
     return True
 
 
 def fetch(name: str, url: str, expected: str) -> int:
-    """Fetch one artifact and verify its checksum, returning one of the three statuses.
-
-    The bytes are verified BEFORE they are written, so the file on disk is
-    never a good artifact mixed with a bad download, and the retry loop only
-    ever wraps the request: a response that arrives is checked once.
-    """
     target = DOCUMENTS / name
     if target.exists():
         actual = _sha256(target)
