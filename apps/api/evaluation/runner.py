@@ -81,7 +81,6 @@ CANDIDATE_WINDOW = 20
 
 @dataclass
 class ArmResult:
-    """What one arm produced for one question."""
 
     question: Question
     arm: str
@@ -98,7 +97,6 @@ class ArmResult:
 
 
 class Runner:
-    """Runs one evaluation: both arms over one snapshot, and records it."""
 
     def __init__(
         self,
@@ -119,12 +117,6 @@ class Runner:
 
 
     def generator(self) -> Any:
-        """The generator every arm uses.
-
-        ONE generator, shared: the arms must differ only in retrieval, and
-        two generator instances would be two samplers even when they carry
-        the same parameters.
-        """
         if self._generator is None:
             from apps.api.generation.config import generator_from_env
 
@@ -160,18 +152,6 @@ class Runner:
         return self._judge
 
     def _judge_prompt_version(self) -> str:
-        """The version of the prompt the judge ACTUALLY used.
-
-        The run records the judge's own version, not the config's, because
-        the config's value is what the run was ASKED to use and the
-        judge's is what it USED. Recording the config's version while the
-        judge runs a different prompt would make two scores look
-        comparable when they came from two instruments.
-
-        A config that names a version the judge does not have is a
-        CONTRADICTION, and it is a loud failure: the run's own record
-        would otherwise misdescribe the numbers it holds.
-        """
         judge_version = str(getattr(self.judge(), "prompt_version", "") or "")
         configured = self.config.judge_prompt_version
         if judge_version and judge_version != configured:
@@ -210,7 +190,6 @@ class Runner:
 
 
     def run_arm_question(self, arm: Arm, question: Question) -> ArmResult:
-        """One arm's answer for one question, with its scores."""
         retrieval = arm.retrieve(question.question)
         answer = arm.answer(question.question)
 
@@ -257,12 +236,6 @@ class Runner:
         )
 
     def _evidence_text(self, node_ids: list[str]) -> dict[str, str]:
-        """The text of the cited nodes, for the judge.
-
-        The judge's evidence is the node text, and it is read from the
-        store rather than from the answer: the answer carries the node
-        ids, and the text behind an id is the store's.
-        """
         if not node_ids:
             return {}
         from apps.api.ingestion import db as ingestion_db
@@ -421,7 +394,6 @@ class Runner:
         name: str,
         result: ArmResult,
     ) -> tuple[RetrievalRow, GenerationRow, SystemRow, RetrievalRun]:
-        """One arm's answer for one question, as the four row shapes."""
         citation_node_ids = [
             str(citation.get("node_id"))
             for citation in result.answer.citations
@@ -609,13 +581,6 @@ class Runner:
         generation_rows: list[GenerationRow],
         system_rows: list[SystemRow],
     ) -> dict[str, Any]:
-        """The aggregates, PER ARM.
-
-        The arms are aggregated SEPARATELY and never compared in a
-        single number. The outcome of the comparison is unknown until it
-        is measured, and a runner that emitted a "winner" field would be
-        making a claim the spec forbids.
-        """
         per_arm: dict[str, Any] = {}
         for name in results:
             arm_retrieval = [row for row in retrieval_rows if row.arm == name]
@@ -636,16 +601,6 @@ class Runner:
     def _mechanical_spot_check(
         self, results: dict[str, list[ArmResult]]
     ) -> dict[str, Any] | None:
-        """Re-judge a stratified sample and measure the disagreement.
-
-        The re-judging uses the SAME versioned prompt, the SAME backend
-        and the SAME evidence the original used, so what the number
-        measures is the judge's self-consistency. The result says so.
-
-        A failure to re-judge is not a crash: the spot check is a
-        measurement, and a measurement that could not be taken is
-        reported as not taken.
-        """
         rows: list[dict[str, Any]] = []
         evidence_by_row: dict[str, dict[str, str]] = {}
         for name, arm_results in results.items():
