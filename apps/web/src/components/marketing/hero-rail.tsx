@@ -10,37 +10,11 @@ import {
 import { useEffect, useState } from "react";
 import { rail } from "@/lib/copy";
 
-/**
- * The left rail mirrors the divided index strip in the reference design
- * language. It is navigation, not decoration: every cell is a real anchor to
- * a section that exists on this page.
- *
- * The two-digit number is a navigational index, not prose a user has to read,
- * so `ink-5` is legal on it. The label stays in the accessibility tree only:
- * each anchor carries an explicit `aria-label` and an `sr-only` span, and the
- * visible number is `aria-hidden` so a screen reader hears "Hierarchy" once
- * instead of "zero one Hierarchy".
- *
- * The active section is tracked by an IntersectionObserver over the page's
- * six section ids. The observer is only a trigger: each callback recomputes
- * the active section from the live rects of all six, using a fixed
- * activation line, so the indicator is correct in both scroll directions
- * and when a section is clicked. The active cell carries
- * `aria-current="page"` and a gradient border that runs the Tuklas palette
- * from accent (magenta) to accent-2 (cyan), matching the brand mark
- * gradient.
- */
-
 const FOCUS =
   "focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2";
 const EASE = "transition-[background-color,border-color,color,opacity] duration-150 ease-[cubic-bezier(.4,0,.2,1)]";
 
-/**
- * One icon per section, single family, single weight. Order matches
- * `rail.items` exactly.
- */
 const ICONS = [TreeStructure, FlowArrow, Wrench, Scales, ShieldCheck, TerminalWindow];
-
 
 export function HeroRail() {
   const [activeId, setActiveId] = useState(rail.items[0]?.href?.slice(1) ?? "");
@@ -56,14 +30,7 @@ export function HeroRail() {
     if (typeof IntersectionObserver === "undefined" || ids.length === 0) {
       return;
     }
-    /*
-     * The callback only gets changed entries, so picking "best" from the
-     * batch is wrong — a scrolling-out section can win and pin a stale active.
-     * Instead recompute from live rects: active = last section whose top has
-     * risen above the line (35% of viewport). The line sits inside the band
-     * ("-30% 0px -60% 0px") so every line crossing also crosses the band —
-     * a line outside the band updates one section late.
-     */
+
     const ACTIVATION_RATIO = 0.35;
     const observer = new IntersectionObserver(
       () => {
