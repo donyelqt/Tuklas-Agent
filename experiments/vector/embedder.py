@@ -44,14 +44,6 @@ ARM_DENSE = True
 
 
 class Embedder:
-    """The dense embedder: text in, a unit-length vector out.
-
-    The model is loaded LAZILY, on the first embedding call. A process
-    that imports this module but never embeds anything (a test that only
-    checks the arm's shape) pays no model load, and a process that cannot
-    reach the model weights fails at the first call with a clear error
-    rather than at import time.
-    """
 
     def __init__(
         self,
@@ -64,7 +56,6 @@ class Embedder:
         self._model: Any | None = None
 
     def _load(self) -> Any:
-        """Load the fastembed model once and keep it."""
         if self._model is None:
             from fastembed import TextEmbedding
 
@@ -108,13 +99,6 @@ class Embedder:
         return self.embed([text])[0]
 
     def describe(self) -> dict[str, Any]:
-        """The arm's own description, for the run config.
-
-        The revision and the dimension are recorded so a run names the
-        exact model that produced its vectors. A run whose vectors came
-        from a different revision is not comparable with this one, and the
-        config is where that difference has to be visible.
-        """
         return {
             "provider": "fastembed",
             "model": self.model_name,
