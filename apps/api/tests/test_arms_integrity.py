@@ -101,7 +101,6 @@ def _fitz() -> ModuleType:
 
 
 def _write_pdf(path: Path) -> None:
-    """The synthetic statute: one page per heading, a heading and a body."""
     fitz = _fitz()
     doc = fitz.open()
     for heading, body in _SYNTHETIC_PAGES:
@@ -115,7 +114,6 @@ def _write_pdf(path: Path) -> None:
 
 @pytest.fixture(scope="module")
 def corpus(tmp_path_factory: pytest.TempPathFactory) -> Any:
-    """A synthetic document with a chapter, ingested, indexed, queryable."""
     import shutil
 
     import apps.api.retrieval.scoring as scoring
@@ -146,7 +144,6 @@ def corpus(tmp_path_factory: pytest.TempPathFactory) -> Any:
 
 
 def _vectorless_arm(corpus: Any) -> Any:
-    """The vectorless arm over the synthetic corpus, with the stub generator."""
     from apps.api.agent.graph import StubGenerator
     from apps.api.evaluation.arms import TuklasArm
 
@@ -159,7 +156,6 @@ def _vectorless_arm(corpus: Any) -> Any:
 
 
 def _dense_arm(corpus: Any) -> Any:
-    """The dense arm over the synthetic corpus, with the stub generator."""
     from apps.api.agent.graph import StubGenerator
     from apps.api.evaluation.arms import VectorArm
 
@@ -171,20 +167,6 @@ def _dense_arm(corpus: Any) -> Any:
 
 
 def test_the_retrieval_metric_comes_from_the_answer_path(corpus: Any) -> None:
-    """The arm's ranking IS the ranking the answer was produced from.
-
-    The defect this pins: the metric was computed over a ranking of the
-    WHOLE question, while the agent split the question into
-    sub-questions and searched per sub-question. The metric therefore
-    described a ranking the model never saw, and the reported retrieval
-    numbers did not describe the retrieval the answer came from.
-
-    The test builds the case the defect needs: a question whose
-    whole-question ranking and whose per-sub-question rankings DIFFER.
-    It then asserts that the arm's ranking is the sub-question union —
-    the node ids the agent's own search calls returned, in the agent's
-    order — and NOT the whole-question ranking.
-    """
     from apps.api.agent.graph import _split_query
     from apps.api.retrieval import api as retrieval_api
 
@@ -234,13 +216,6 @@ def test_the_retrieval_metric_comes_from_the_answer_path(corpus: Any) -> None:
 
 
 def test_the_answer_and_the_metric_carry_the_same_node_ids(corpus: Any) -> None:
-    """The arm's ranking and the answer's ranking are the SAME list.
-
-    The runner reads the ranking for the metric and the answer for the
-    generation, and the two must describe one retrieval. The arm runs
-    the agent graph ONCE per question, so the two reads cannot diverge
-    — and this test pins that they do not.
-    """
     question = "What is succession, and what is partition?"
     arm = _vectorless_arm(corpus)
     retrieval = arm.retrieve(question)
@@ -275,20 +250,6 @@ def test_the_dense_arm_records_its_own_per_sub_question_results(corpus: Any) -> 
 
 
 def test_the_stored_rows_carry_the_answer_paths_ranking(corpus: Any) -> None:
-    """The stored rows' shape is unchanged, and the list is the answer's.
-
-    The store's ``retrieved_nodes`` column and the report's read of it
-    are a JSON list of node id strings. The fix changes WHICH list that
-    is, not the shape — so the assertion is on the shape AND on the
-    list being EXACTLY the answer path's list.
-
-    The list is compared against the arm's OWN answer path, read
-    independently of the runner: the arm's ``answer()`` reports the node
-    ids its own run retrieved, and the stored row must be that list, in
-    that order. Before the fix the stored row was the whole-question
-    ranking, which is a DIFFERENT list in a DIFFERENT order, so the
-    equality fails.
-    """
     import json
 
     from apps.api.agent.graph import StubGenerator
@@ -407,20 +368,6 @@ def test_the_metric_and_the_answer_come_from_ONE_agent_run(
 def test_a_repeated_question_runs_the_agent_again(
     corpus: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The same question asked twice runs the agent twice.
-
-    The arm's cache exists so that ``retrieve`` and ``answer`` read ONE
-    run for a question, not so that two OCCURRENCES of a question share
-    one run. A dataset that asks the same question twice must measure
-    that occurrence's own retrieval and its own latency, so the cache
-    serves a run to each ROLE at most once — the retrieval read and the
-    answer read.
-
-    The assertion counts the agent's invocations, because the retrieved
-    node ids are the same either way: the retrieval is a pure function
-    of (corpus, query), so a test on the ids would pass against a cache
-    that reuses the first occurrence's run.
-    """
     from apps.api.agent import graph as agent_graph
 
     calls: list[str] = []
@@ -475,13 +422,6 @@ def test_the_dense_arm_does_not_embed_the_title_twice() -> None:
 
 
 def test_the_dense_arm_embeds_the_heading_that_the_text_already_carries() -> None:
-    """The heading is still IN the embedded text, exactly once.
-
-    The fix removes the DUPLICATE, not the heading. A node's heading is
-    part of its surface — the parser stores it at the start of the body
-    — and dropping it would change the arm's surface in the other
-    direction, which is a different defect.
-    """
     title = "Article 1318. There is no contract without consent."
     text = f"{title}\nThere is no contract without the consent of the parties."
 
@@ -492,13 +432,6 @@ def test_the_dense_arm_embeds_the_heading_that_the_text_already_carries() -> Non
 
 
 def test_the_dense_arm_embeds_a_text_that_does_not_carry_its_title() -> None:
-    """A text with no title in it is embedded as it is.
-
-    The rule is "embed the node's text ONCE", not "embed the text
-    minus a duplicate of the title". A node whose body does not start
-    with its heading is embedded without one, so the surface is the
-    node's own text in every case.
-    """
     title = "Article 1318. There is no contract without consent."
     text = "The body of a node whose heading is not part of its text."
 
@@ -563,12 +496,6 @@ def test_the_dense_arms_query_has_no_identifier_tokens() -> None:
 
 
 def test_the_dense_arm_embeds_the_stripped_query(corpus: Any) -> None:
-    """The dense arm's SEARCH really embeds the stripped query.
-
-    The helper alone would not prove anything: the arm could strip the
-    query and then embed the raw one. This test drives the arm's own
-    search tool and reads the query it recorded as the embedded one.
-    """
     from apps.api.agent import state as agent_state
 
     arm = _dense_arm(corpus)
@@ -628,12 +555,6 @@ def test_a_bare_identifier_query_strips_to_nothing(corpus: Any) -> None:
 
 
 def test_both_arms_describe_their_corpus_size_and_surface(corpus: Any) -> None:
-    """Both arms' describe() reports the corpus size and the surface.
-
-    A reader comparing the two arms' numbers has to know the surfaces
-    the numbers were measured over, and the report can only print what
-    the arms describe.
-    """
     vectorless = _vectorless_arm(corpus)
     dense = _dense_arm(corpus)
 
@@ -651,12 +572,6 @@ def test_both_arms_describe_their_corpus_size_and_surface(corpus: Any) -> None:
 
 
 def test_the_surfaces_are_described_without_claiming_a_winner() -> None:
-    """Neither surface string claims the outcome of the comparison.
-
-    The comparison's outcome is UNKNOWN, and a surface description that
-    says one arm is better would state a result the harness has not
-    measured.
-    """
     for text in (arms_module.SURFACE_TUKLAS, arms_module.SURFACE_VECTOR):
         lowered = text.lower()
         for forbidden in (
