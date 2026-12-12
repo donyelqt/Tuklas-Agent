@@ -23,7 +23,6 @@ from apps.api.generation.interface import LLMInterface
 
 
 class _Recorder:
-    """A stand-in backend that records the requests it receives."""
 
     def __init__(self) -> None:
         self.requests: list[dict[str, Any]] = []
@@ -38,7 +37,7 @@ class _Recorder:
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *args: Any) -> None:
-                """Silence the default stderr logging."""
+                pass
 
             def do_POST(self) -> None:
                 length = int(self.headers.get("Content-Length", "0"))
@@ -98,7 +97,6 @@ class _Recorder:
 
 @pytest.fixture
 def recorder() -> Any:
-    """A recording backend, stopped when the test ends."""
     rec = _Recorder()
     rec.start()
     yield rec
@@ -137,7 +135,6 @@ def test_generation_request_carries_the_pinned_sampling_parameters(
 
 
 def test_generation_stream_request_sets_the_stream_flag(recorder: Any) -> None:
-    """The streaming call says so on the wire, and parses the NDJSON body."""
     recorder.mode = "stream"
     llm = LLMInterface(
         model="recorded-model", base_url=recorder.base_url, seed=42
@@ -198,7 +195,6 @@ def test_generation_a_per_call_seed_overrides_the_instance(recorder: Any) -> Non
 
 
 def test_generation_stop_and_max_tokens_are_sent(recorder: Any) -> None:
-    """The stop sequences and the token cap reach the backend."""
     llm = LLMInterface(
         model="recorded-model", base_url=recorder.base_url, seed=42
     )
@@ -218,7 +214,7 @@ def test_generation_unusable_body_is_a_503_not_an_answer(recorder: Any) -> None:
 
     class _Broken(BaseHTTPRequestHandler):
         def log_message(self, *args: Any) -> None:
-            """Silence the default stderr logging."""
+            pass
 
         def do_POST(self) -> None:
             body = b"<html>not json</html>"
@@ -259,7 +255,7 @@ def test_generation_an_empty_response_is_a_503_not_an_empty_answer(
 
     class _Empty(BaseHTTPRequestHandler):
         def log_message(self, *args: Any) -> None:
-            """Silence the default stderr logging."""
+            pass
 
         def do_POST(self) -> None:
             body = json.dumps({"model": "recorded-model", "done": True}).encode()
@@ -288,12 +284,11 @@ def test_generation_an_empty_response_is_a_503_not_an_empty_answer(
 
 
 def test_generation_a_stream_with_no_text_is_a_503(recorder: Any) -> None:
-    """A stream that carries no text is an unusable backend too."""
     from apps.api.ingestion import errors
 
     class _EmptyStream(BaseHTTPRequestHandler):
         def log_message(self, *args: Any) -> None:
-            """Silence the default stderr logging."""
+            pass
 
         def do_POST(self) -> None:
             self.send_response(200)
@@ -322,7 +317,6 @@ def test_generation_a_stream_with_no_text_is_a_503(recorder: Any) -> None:
 
 
 def test_generation_a_closed_port_fails_fast(recorder: Any) -> None:
-    """A backend that is not there fails in seconds, not in the read timeout."""
     import time
 
     from apps.api.ingestion import errors
