@@ -100,9 +100,6 @@ def assemble_citations(
             continue
         item = by_id.get(node_id)
         if item is None:
-            # Not in the evidence set: no citation is invented for it. The
-            # numbering of the other parts is untouched, so the prompt's
-            # [n] still resolves to the right node.
             continue
         citations.append(
             {
