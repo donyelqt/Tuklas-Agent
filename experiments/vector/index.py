@@ -64,7 +64,6 @@ DENSE_COMPONENT = "lex"
 
 @dataclass(frozen=True)
 class CorpusEntry:
-    """One node of the corpus the dense arm indexes."""
 
     node_id: str
     title: str
@@ -125,13 +124,6 @@ def _min_max(values: list[float]) -> list[float]:
 
 
 class VectorIndex:
-    """A document's nodes, embedded, searched by cosine similarity.
-
-    The index is built once per document and then queried many times. The
-    embedding of a node is a pure function of its text and the pinned
-    model, so the built index is REPRODUCIBLE: rebuilding it produces the
-    same vectors, and the same vectors produce the same rankings.
-    """
 
     def __init__(
         self,
@@ -148,15 +140,9 @@ class VectorIndex:
 
 
     def _embeddable_text(self, entry: CorpusEntry) -> str:
-        """The text the arm embeds for one node."""
         return embeddable_text(entry)
 
     def build(self) -> None:
-        """Embed the corpus and hold the vectors.
-
-        Idempotent: a second call on a built index is a no-op, so the
-        runner can ask for the index without knowing whether it was built.
-        """
         if self._built:
             return
         import numpy as np
@@ -225,12 +211,6 @@ class VectorIndex:
         return hits
 
     def describe(self) -> dict[str, Any]:
-        """The arm's own description, for the run config.
-
-        The ``ident_component`` and ``identifier_precedence`` fields are the
-        honest part: this arm has no identifier channel, so a query naming
-        a provision reaches it only through the embedding.
-        """
         payload = self.embedder.describe()
         payload.update(
             {
@@ -250,7 +230,6 @@ def build_index(
     *,
     embedder: Embedder | None = None,
 ) -> VectorIndex:
-    """Build the dense index of one corpus."""
     import time
 
     index = VectorIndex(corpus, embedder=embedder)
