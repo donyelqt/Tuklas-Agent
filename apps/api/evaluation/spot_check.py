@@ -43,7 +43,6 @@ from apps.api.evaluation.judge import (
 
 @dataclass(frozen=True)
 class SpotCheckResult:
-    """The outcome of one spot check."""
 
     performed: bool
     method: str
@@ -56,7 +55,6 @@ class SpotCheckResult:
     sample: list[str] | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        """The result as the run record and the report carry it."""
         return {
             "performed": self.performed,
             "method": self.method,
@@ -88,16 +86,6 @@ def rescore_sample(
     evidence_by_row: dict[str, dict[str, str]],
     threshold: float = DISAGREEMENT_THRESHOLD,
 ) -> SpotCheckResult:
-    """Re-score a sample of the run's rows and compute the disagreement.
-
-    ``rows`` are the run's per-question rows, each with a
-    ``question_id``, an ``arm``, an ``answer_markdown``, a
-    ``citation_node_ids`` and a ``judge_verdicts`` JSON string.
-
-    ``evidence_by_row`` maps ``"<question_id>:<arm>"`` to the evidence
-    text of that row's cited nodes, so the re-score sees the SAME
-    evidence the original saw.
-    """
     question_ids = sorted({str(row["question_id"]) for row in rows})
     sample = select_sample(question_ids)
     sample_set = set(sample)
