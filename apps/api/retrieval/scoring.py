@@ -109,7 +109,6 @@ def format_lex_path(info: LexPathInfo) -> str:
 
 @dataclass(frozen=True)
 class ScoredNode:
-    """One ranked node: identity, rendered snippet, total + per-component score."""
 
     node_id: str
     title: str
@@ -211,7 +210,6 @@ def evidence_rank_key(item: Any) -> tuple[int, float, int, int, str]:
 
 
 def _resolve_document(conn: sqlite3.Connection, doc_id_or_slug: str) -> sqlite3.Row:
-    """Row for a document id or slug; errors.not_found if absent."""
     row = conn.execute(
         "SELECT * FROM documents WHERE id = ? OR slug = ?", (doc_id_or_slug, doc_id_or_slug)
     ).fetchone()
@@ -240,7 +238,6 @@ def _min_max(values: dict[str, float], candidates: set[str] | None = None) -> di
 
 
 def _load_candidates(conn: sqlite3.Connection, doc_id: str) -> list[sqlite3.Row]:
-    """All nodes for one document, tree order (deterministic tiebreak base)."""
     return list(
         conn.execute(
             "SELECT id, parent_id, type, title, text, page_start, depth, position"
@@ -464,7 +461,6 @@ def _reachable_within_2(conn: sqlite3.Connection, doc_id: str, seeds: set[str]) 
 
 
 def _sibling_parents(conn: sqlite3.Connection, node_ids: set[str]) -> set[str | None]:
-    """parent_id values of the given nodes (None means document root level)."""
     if not node_ids:
         return set()
     placeholders = ",".join("?" * len(node_ids))
