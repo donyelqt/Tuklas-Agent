@@ -45,35 +45,17 @@ from apps.api.ingestion import errors
 
 _LOG = logging.getLogger(__name__)
 
-#: ADR-004: the backend is selected by config; ollama is the default.
 DEFAULT_BACKEND = "ollama"
 DEFAULT_MODEL = "qwen2.5:3b"
 DEFAULT_BASE_URL = "http://127.0.0.1:11434"
 
-#: ADR-004 + api.md sec 4: temperature 0 is fixed, and the seed is pinned so
-#: two runs of the same prompt are the same run.
 DEFAULT_TEMPERATURE = 0.0
 DEFAULT_SEED = 42
 
-#: Read timeout. The FIRST call to a model pays a cold start (tens of
-#: seconds); later calls are seconds. The timeout has to clear the cold
-#: start, or a healthy backend looks dead.
 DEFAULT_TIMEOUT = 120.0
 
-#: Connect timeout. Short on purpose: a closed port must fail FAST with a
-#: 503 instead of holding the request open for the full read timeout.
 CONNECT_TIMEOUT = 5.0
 
-#: The backends this interface can talk to.
-#:
-#: ADR-004 names three: ``ollama | llamacpp | vllm``, with Ollama the
-#: default. Only Ollama is implemented in this slice: the other two are
-#: OpenAI-compatible servers, so they are a base_url away, but a backend
-#: that is not implemented must not be ACCEPTED and then fail at the first
-#: request. The constructor rejects an unimplemented backend by name.
-#:
-#: The recorded ``backend`` field is the one that actually ran, so a run
-#: recorded against one backend is never confused with a run against another.
 SUPPORTED_BACKENDS = ("ollama",)
 
 
@@ -135,7 +117,6 @@ class LLMInterface:
         self.seed = int(seed)
         self.timeout = float(timeout)
 
-    # -- internals ---------------------------------------------------------
 
     def _timeout(self) -> httpx.Timeout:
         """Read timeout with a short connect timeout.
@@ -207,7 +188,6 @@ class LLMInterface:
             int(completion_tokens) if isinstance(completion_tokens, int) else None,
         )
 
-    # -- public surface ----------------------------------------------------
 
     def generate(
         self,
@@ -240,22 +220,13 @@ class LLMInterface:
         except httpx.HTTPError as exc:
             raise self._unavailable(type(exc).__name__) from exc
         except httpx.InvalidURL as exc:
-            # httpx.InvalidURL is NOT an HTTPError, so it would escape as a
-            # raw exception. A base_url that cannot be parsed means the
-            # backend is unreachable - the same condition as a closed port.
             raise self._unavailable("invalid-url") from exc
         except ValueError as exc:
-            # A non-JSON body from a healthy-looking backend is still an
-            # unusable backend, not an answer.
             raise self._unavailable("invalid-response") from exc
         if not isinstance(data, dict):
             raise self._unavailable("invalid-response")
         text = data.get("response")
         if not isinstance(text, str) or not text.strip():
-            # A body with no usable text is an unusable backend, not an empty
-            # answer: api.md sec 1 puts "returns an unusable body" under
-            # LLM_UNAVAILABLE. Answering "" with a 200 would present a backend
-            # failure as a successful (and empty) answer.
             raise self._unavailable("empty-response")
         prompt_tokens, completion_tokens = self._counts(data)
         return GenerationResult(
@@ -300,9 +271,6 @@ class LLMInterface:
         except httpx.HTTPError as exc:
             raise self._unavailable(type(exc).__name__) from exc
         except httpx.InvalidURL as exc:
-            # httpx.InvalidURL is NOT an HTTPError, so it would escape as a
-            # raw exception. A base_url that cannot be parsed means the
-            # backend is unreachable - the same condition as a closed port.
             raise self._unavailable("invalid-url") from exc
 
     def stream_result(
@@ -346,21 +314,10 @@ class LLMInterface:
         except httpx.HTTPError as exc:
             raise self._unavailable(type(exc).__name__) from exc
         except httpx.InvalidURL as exc:
-            # httpx.InvalidURL is NOT an HTTPError, so it would escape as a
-            # raw exception. A base_url that cannot be parsed means the
-            # backend is unreachable - the same condition as a closed port.
             raise self._unavailable("invalid-url") from exc
         if not chunks:
-            # A stream that carried no text is an unusable backend, not an
-            # empty answer - the same rule as the single-shot path. A body
-            # that is not newline-delimited JSON at all (an HTML error page,
-            # a proxy's JSON error object) lands here, and the single-shot
-            # path already treats that shape as a typed failure.
             raise self._unavailable("empty-response")
         if not counts:
-            # The stream carried text but never a final object with the
-            # counters. The text is real, so the answer is real; the counts
-            # are simply not known, which the service reports honestly.
             pass
         prompt_tokens, completion_tokens = self._counts(counts)
         result = GenerationResult(
@@ -372,9 +329,6 @@ class LLMInterface:
             prompt_tokens=prompt_tokens,
             completion_tokens=completion_tokens,
         )
-        # The deltas as the backend emitted them, in its order. The client
-        # streams these, so a token event IS a piece of the model's output
-        # rather than an arbitrary slice of the finished string.
         return result, chunks
 
     def _stream_object(self, line: str) -> dict[str, Any] | None:
