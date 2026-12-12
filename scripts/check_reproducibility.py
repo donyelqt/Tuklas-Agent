@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Reproducibility: the same config id yields the same retrieval metrics, exactly.
 
 evaluation.md sec 6 states the rule: "Same config -> same retrieval metrics
@@ -70,9 +69,6 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 CORPUS = REPO_ROOT / "data" / "documents" / "civil-code-ra386-icnl.pdf"
 SLUG = "civil-code-public"
 
-#: The fallback question set, used when no dataset file is given. These are
-#: the golden 10Q (apps/api/tests/test_retrieval.py), which are already
-#: verified to resolve to real node ids.
 FALLBACK_QUESTIONS: list[tuple[str, str]] = [
     ("What are the requisites of contracts?", "node_civil-code-public_article_1318"),
     ("Who are the compulsory heirs?", "node_civil-code-public_article_887"),
@@ -95,7 +91,6 @@ FALLBACK_QUESTIONS: list[tuple[str, str]] = [
     ),
 ]
 
-#: The K values the metrics are reported at (evaluation.md sec 3).
 K_VALUES = (1, 3, 5, 10)
 
 
@@ -170,10 +165,6 @@ def run_once(questions: list[tuple[str, str]]) -> dict[str, Any]:
     }
 
 
-#: The synthetic corpus the ARMS pass runs over: (heading, body) per
-#: article. The topics are distinct on purpose, so the two arms have
-#: something to rank and a change in either arm's ranking shows up in
-#: the metrics instead of being masked by ties.
 SYNTHETIC_ARTICLES: list[tuple[str, str]] = [
     (
         "Article 1. Requisites of contracts.",
@@ -208,12 +199,6 @@ SYNTHETIC_ARTICLES: list[tuple[str, str]] = [
         "judicial proceedings. Partition shall be governed by the Rules of "
         "Court. ",
     ),
-    # The DISTRACTORS. They share vocabulary with the articles above, so
-    # a ranking is a real decision rather than a lookup: a corpus where
-    # every metric is 1.0 would make the aggregate comparison blind to a
-    # regression, because a swap between the top two nodes leaves the
-    # mean untouched. The node id list comparison would still catch it,
-    # but the aggregate must carry signal too.
     (
         "Article 7. Obligations of the parties.",
         "The obligations of the parties to a contract are determined by the "
@@ -232,10 +217,6 @@ SYNTHETIC_ARTICLES: list[tuple[str, str]] = [
     ),
 ]
 
-#: The questions the ARMS pass asks about the synthetic corpus, with the
-#: gold node each one names. The node ids are the ones the INGEST builds
-#: for the synthetic document, so the golds are real ids in the real
-#: tree rather than ids the script hopes for.
 SYNTHETIC_QUESTIONS: list[tuple[str, str]] = [
     ("What are the requisites of contracts?", "node_synth-doc_article_1"),
     ("What is succession as a mode of acquisition?", "node_synth-doc_article_2"),
@@ -303,22 +284,6 @@ def run_once_arms(questions: list[tuple[str, str]]) -> dict[str, Any]:
         original_root = scoring.INDEX_ROOT
         scoring.INDEX_ROOT = tmp_path / "idx"
         try:
-            # The arms run the WHOLE agent graph, and the graph's last node
-            # is ``generate``. An arm built without a generator falls back
-            # to ``generator_from_env()`` -- the REAL local LLM -- so on a
-            # machine with no model backend the arms pass died with
-            # ``LLM_UNAVAILABLE`` before it compared anything. The
-            # deterministic stub is what makes this pass model-free, which
-            # is what the script promises: the GENERATION half of the
-            # acceptance is explicitly NOT checked here.
-            #
-            # The stub does not change what the pass MEASURES. The
-            # generation node is TERMINAL in the graph (it runs after
-            # ``sufficiency_gate`` and before ``END``), and the ranking
-            # this pass compares comes from the agent's own
-            # ``search_nodes`` trace, which the stub never touches. The
-            # stub only decides what the answer text is, and it honours
-            # the gate exactly as the real service does.
             generator = StubGenerator()
             arms = {
                 ARM_TUKLAS: TuklasArm(db_path, document.id, generator=generator),
@@ -447,10 +412,6 @@ def main() -> int:
 
     problems: list[str] = []
 
-    # The ARMS pass first, and it does NOT need the real corpus: it runs
-    # over a synthetic statute, so the arms are checked even on a machine
-    # where the gitignored PDFs are absent. The corpus pass below needs
-    # them, and skips with a clear message when they are missing.
     arms_first = run_once_arms(SYNTHETIC_QUESTIONS)
     arms_second = run_once_arms(SYNTHETIC_QUESTIONS)
     arms_problems = _compare_arms(arms_first, arms_second)

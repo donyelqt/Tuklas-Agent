@@ -137,14 +137,6 @@ async def wait_for(
     raise SystemExit(f"shoot.py: timed out waiting for {label}; last value was {last!r}")
 
 
-# The states the harness captures. Each is (name, setup JS). The setup runs
-# after the page has loaded and the fonts are ready, so it can rely on the
-# DOM being present.
-#
-# The selectors address the panes by their `aria-labelledby` target, which
-# every build has had since the explorer shipped. A selector that only
-# exists in the NEW build would make the baseline uncapturable, and an
-# uncapturable baseline means there is no parity claim to make.
 STATES: dict[str, str] = {
     "explorer-idle": """
         (() => {
@@ -217,7 +209,7 @@ async def wait_for_target(port: int, timeout: float = 30.0) -> str:
                 if target.get("type") == "page" and target.get("webSocketDebuggerUrl"):
                     return str(target["webSocketDebuggerUrl"])
             last_error = "no page target yet"
-        except Exception as error:  # the retry loop needs the reason
+        except Exception as error:
             last_error = str(error)
         await asyncio.sleep(0.2)
     raise SystemExit(f"shoot.py: Chrome's debugger never answered: {last_error}")
@@ -277,8 +269,6 @@ async def capture_state(cdp: Cdp, args: argparse.Namespace, state: str) -> None:
         timeout=30.0,
         label="the explorer to mount",
     )
-    # The fonts change the metrics, so a capture before they are ready
-    # would compare one render against a different one.
     await evaluate(cdp, "document.fonts.ready.then(() => true)", await_promise=True)
     await wait_for(
         cdp,
@@ -286,9 +276,6 @@ async def capture_state(cdp: Cdp, args: argparse.Namespace, state: str) -> None:
         timeout=30.0,
         label="the fonts to load",
     )
-    # The tree arrives over the network. A state setup that clicks a tree
-    # node cannot run before the tree is populated, and the failure would
-    # look like a missing node rather than a missing wait.
     if state.startswith("explorer"):
         await wait_for(
             cdp,
@@ -299,8 +286,6 @@ async def capture_state(cdp: Cdp, args: argparse.Namespace, state: str) -> None:
         )
     if not await evaluate(cdp, STATES[state]):
         raise SystemExit(f"shoot.py: could not put the page into state {state!r}")
-    # The state change starts fetches and a stream. Each state names the
-    # thing that proves it has settled.
     if state == "explorer-node-selected":
         await wait_for(
             cdp,
@@ -318,10 +303,6 @@ async def capture_state(cdp: Cdp, args: argparse.Namespace, state: str) -> None:
     await asyncio.sleep(args.settle)
     await evaluate(cdp, "window.scrollTo(0, 0)")
     await asyncio.sleep(0.1)
-    # The rectangle is measured AFTER the scroll settles, because the
-    # screenshot is taken in the same frame: a rectangle measured at a
-    # different scroll position would not be the rectangle the diff
-    # pixels are in.
     rects = await measure_rects(cdp, args, state)
     shot = await cdp.send(
         "Page.captureScreenshot", {"format": "png", "captureBeyondViewport": False}
@@ -385,8 +366,6 @@ async def run(args: argparse.Namespace) -> int:
                 "Emulation.setEmulatedMedia",
                 {"features": [{"name": "prefers-reduced-motion", "value": "reduce"}]},
             )
-            # The animation clock is the largest source of run-to-run
-            # pixel noise. Everything that can animate is pinned off.
             await cdp.send(
                 "Page.addScriptToEvaluateOnNewDocument",
                 {

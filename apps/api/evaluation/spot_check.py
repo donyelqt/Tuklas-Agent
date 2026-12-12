@@ -70,12 +70,8 @@ class SpotCheckResult:
         }
 
 
-#: The threshold evaluation.md §4 fixes: above 15% the judge run is
-#: invalid.
 DISAGREEMENT_THRESHOLD = 0.15
 
-#: The method label. It names WHAT was done, so a reader is never left
-#: guessing whether a number is a human judgement or a re-judging.
 METHOD_MECHANICAL = "mechanical-rejudge (judge self-consistency)"
 METHOD_BUILDER = "builder-rescore (human re-scoring)"
 

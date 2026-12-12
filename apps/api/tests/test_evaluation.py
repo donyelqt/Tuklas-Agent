@@ -52,8 +52,6 @@ CORPUS = REPO_ROOT / "data" / "documents" / "civil-code-ra386-icnl.pdf"
 DATASET_DIR = REPO_ROOT / "data" / "datasets" / "v1"
 FIXTURE_CONFIG = Path(__file__).resolve().parents[1] / "evaluation" / "fixtures" / "example-run-config.json"
 
-#: The synthetic corpus's articles. Each has its own topic, so the
-#: retrieval layer can tell them apart and the gate can find a supporter.
 _ARTICLES: list[tuple[str, str]] = [
     (
         "Article 1. Requisites of contracts.",
@@ -190,11 +188,6 @@ def _run_config_for(
     return eval_config.load_run_config(payload)
 
 
-# ---------------------------------------------------------------------------
-# 1. The dataset (evaluation.md §2, §8)
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture(scope="module")
 def splits() -> tuple[dataset_module.Dataset, dataset_module.Dataset]:
     """The committed dev and test splits."""
@@ -242,20 +235,13 @@ def test_dataset_gold_overlap_is_measured(splits: Any) -> None:
     assert overlap["n_test_gold_nodes"] > 0
     assert overlap["n_shared_gold_nodes"] >= 0
     assert 0.0 <= overlap["shared_fraction_of_test_golds"] <= 1.0
-    # The measurement must be CONSISTENT with the splits it describes.
     dev_golds = {g for q in dev.questions for g in q.gold_nodes}
     test_golds = {g for q in test.questions for g in q.gold_nodes}
     assert overlap["shared_gold_nodes"] == sorted(dev_golds & test_golds)
-    # Every question reported as fully contained must really be.
     for qid in overlap["test_questions_fully_contained_in_dev"]:
         question = next(q for q in test.questions if q.id == qid)
         assert set(question.gold_nodes) <= dev_golds
 
-    # The effective sample size is the number of DISTINCT gold provisions
-    # among the answerable questions. A question can carry SEVERAL golds,
-    # so this is not bounded by the question count - what it bounds is the
-    # number of independent PROVISIONS the split can say anything about,
-    # and it is at most the total number of gold references.
     effective = dataset_module.effective_n(test)
     answerable = sum(1 for q in test.questions if q.answerable)
     total_references = sum(
@@ -263,7 +249,6 @@ def test_dataset_gold_overlap_is_measured(splits: Any) -> None:
     )
     assert 0 < effective <= total_references
     assert effective >= 1
-    # Every distinct gold of an answerable question is counted exactly once.
     distinct = {
         g for q in test.questions if q.answerable for g in q.gold_nodes
     }
@@ -294,7 +279,6 @@ def test_the_report_publishes_the_effective_sample_size(splits: Any) -> None:
     )
     assert "n distinct golds" in text, "the report must publish the effective n"
     assert str(overlap["n_distinct_test_gold_provisions"]) in text
-    # The shared golds must be disclosed as a limitation, not just counted.
     if overlap["n_shared_gold_nodes"]:
         assert "SHARE" in text, "the shared gold provisions must be disclosed"
         assert "tuning split" in text, (
@@ -452,15 +436,10 @@ def test_the_generator_checks_against_both_corpora(tmp_path: Path) -> None:
     for row in rows:
         vocabulary |= tokens_of(f"{row[0]} {row[1]}")
 
-    # The tokens the three rewritten rows now use, and the ones they
-    # replaced. The replacements are absent from BOTH corpora; the
-    # originals are present in the secondary one, which is why the rows
-    # had to change.
     for token in ("narrate", "elucidate", "explicate"):
         assert token not in vocabulary, (
             f"{token!r} must be absent from BOTH corpora"
         )
-    # The originals are present - that is what the generator missed.
     for token in ("tell", "explain", "enumerate"):
         assert token in vocabulary, (
             f"{token!r} is present in the secondary corpus, which is why the "
@@ -488,11 +467,6 @@ def test_dataset_generator_is_deterministic() -> None:
     assert [row["question"] for row in test_rows] == [
         q.question for q in committed_test.questions
     ]
-
-
-# ---------------------------------------------------------------------------
-# 2. The shared scorer (evaluation.md §3)
-# ---------------------------------------------------------------------------
 
 
 def test_scorer_matches_on_a_substring() -> None:
@@ -579,11 +553,6 @@ def test_split_citation_claims_attaches_each_marker_to_its_sentence() -> None:
     assert all("[" not in claim.sentence for claim in claims)
 
 
-# ---------------------------------------------------------------------------
-# 3. The retrieval metrics (evaluation.md §3)
-# ---------------------------------------------------------------------------
-
-
 def _retrieval_row(
     question_id: str,
     category: str,
@@ -653,11 +622,6 @@ def test_percentile_is_the_linear_interpolation() -> None:
     assert eval_metrics.percentile([5.0], 0.95) == 5.0
     assert eval_metrics.percentile([1.0, 2.0, 3.0], 0.5) == pytest.approx(2.0)
     assert eval_metrics.percentile([1.0, 2.0, 3.0, 4.0], 0.95) == pytest.approx(3.85)
-
-
-# ---------------------------------------------------------------------------
-# 4. The judge (evaluation.md §4)
-# ---------------------------------------------------------------------------
 
 
 def test_judge_payload_carries_no_arm() -> None:
@@ -774,7 +738,6 @@ def test_the_batched_judge_scores_an_unanswered_claim_zero() -> None:
     assert eval_judge.parse_batch_verdicts("1 1", 3) == [1, 0, 0]
     assert eval_judge.parse_batch_verdicts("", 2) == [0, 0]
     assert eval_judge.parse_batch_verdicts("1 yes\n2 maybe", 2) == [0, 0]
-    # A number outside the range is ignored rather than mapped.
     assert eval_judge.parse_batch_verdicts("1 1\n9 1", 2) == [1, 0]
 
 
@@ -883,12 +846,9 @@ def test_spot_check_sample_is_stratified_and_at_least_ten() -> None:
     """The 20% sample is stratified and never smaller than 10."""
     ids = [f"q{index:03d}" for index in range(1, 49)]
     sample = eval_judge.spot_check_sample(ids)
-    # 20% of 48 is 9, and the floor of 10 raises it to 10.
     assert len(sample) == 10
     assert sample == eval_judge.spot_check_sample(ids)
     assert sample == sorted(sample)
-    # The sample is spread across the split by a fixed stride, so it
-    # reaches the last rows and is not clustered at the front.
     assert sample[-1] in ids[40:]
     assert len(set(sample)) == len(sample)
 
@@ -899,11 +859,6 @@ def test_spot_check_disagreement_is_computed_per_claim() -> None:
     assert eval_judge.spot_check_disagreement([1, 0, 1, 0], [1, 1, 1, 0]) == pytest.approx(0.25)
     with pytest.raises(ValueError):
         eval_judge.spot_check_disagreement([1], [1, 0])
-
-
-# ---------------------------------------------------------------------------
-# 5. The run config and its id (api.md §4, evaluation.md §6)
-# ---------------------------------------------------------------------------
 
 
 def test_the_fixture_config_is_valid() -> None:
@@ -942,11 +897,6 @@ def test_the_config_checker_rejects_a_non_zero_temperature() -> None:
     payload.pop("config_id", None)
     violations, _ = eval_config.check_run_config(payload)
     assert any("temperature" in violation for violation in violations), violations
-
-
-# ---------------------------------------------------------------------------
-# 6. The smoke run (PLAN.md Day 6's acceptance)
-# ---------------------------------------------------------------------------
 
 
 def _smoke_dataset() -> dataset_module.Dataset:
@@ -1082,13 +1032,12 @@ def test_the_smoke_run_completes_and_persists(corpus: Any) -> None:
     loaded = eval_store.load_evaluation(corpus["db_path"], outcome["evaluation_id"])
     assert loaded is not None
     rows = loaded["questions"]
-    assert len(rows) == 20  # 10 questions x 2 arms
+    assert len(rows) == 20
     keys = {(row["question_id"], row["arm"]) for row in rows}
     assert len(keys) == 20
 
     for row in rows:
         if row["insufficient"]:
-            # An abstention carries NO node ids, by contract (evaluation.md §6).
             assert row["retrieved_nodes"] == [] or isinstance(row["retrieved_nodes"], list)
         else:
             assert row["retrieved_nodes"], row
@@ -1172,7 +1121,6 @@ def test_the_smoke_run_reports_the_arms_separately(corpus: Any) -> None:
         assert "retrieval" in arm
         assert "generation" in arm
         assert "system" in arm
-    # No winner field anywhere in the payload.
     serialised = json.dumps(aggregates, default=str).lower()
     for forbidden in ("winner", "beat", "better", "superior", "outperform"):
         assert forbidden not in serialised
@@ -1191,11 +1139,6 @@ def test_the_smoke_run_is_reproducible(corpus: Any) -> None:
         one = first["aggregates"]["arms"][arm]["retrieval"]["overall"]
         two = second["aggregates"]["arms"][arm]["retrieval"]["overall"]
         assert one == two, arm
-
-
-# ---------------------------------------------------------------------------
-# 7. The API routes (api.md §4)
-# ---------------------------------------------------------------------------
 
 
 @pytest.fixture
@@ -1218,8 +1161,6 @@ def test_post_evaluation_rejects_a_malformed_body(client: TestClient) -> None:
     body = response.json()
     assert set(body.keys()) == {"error"}
     assert body["error"]["code"] == "VALIDATION_ERROR"
-    # The details NAME the offending field (api.md §1: "details naming the
-    # offending field and the problem type"), and never echo the value.
     assert body["error"]["details"]
     for field, kind in body["error"]["details"].items():
         assert field.startswith("body")
@@ -1432,11 +1373,6 @@ def test_get_evaluation_returns_the_frozen_shape(corpus: Any) -> None:
         "dataset_snapshot",
     }
     assert set(body["aggregates"]["arms"]) == {"tuklas", "vector"}
-
-
-# ---------------------------------------------------------------------------
-# 8. The report (evaluation.md §7)
-# ---------------------------------------------------------------------------
 
 
 def test_the_report_states_the_asymmetry_and_claims_no_verdict() -> None:

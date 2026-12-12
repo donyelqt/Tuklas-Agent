@@ -57,12 +57,6 @@ CORPUS = REPO_ROOT / "data" / "documents" / "civil-code-ra386-icnl.pdf"
 RETRIEVAL_DOC = REPO_ROOT / "docs" / "retrieval.md"
 SPEC_DOC = REPO_ROOT / "docs" / "SPEC.md"
 
-#: The synthetic statute the retrieval contract runs over. Each article's
-#: heading carries a DISTINCTIVE ordinary word ("Requisites", "Succession",
-#: "Damages") next to its identifier ("Article 1", "Article 2"), because
-#: the contract is about the difference between an identifier term and a
-#: heading's ordinary words, and a corpus whose headings are only
-#: identifiers cannot tell the two apart.
 SYNTHETIC_ARTICLES: list[tuple[str, str]] = [
     (
         "Article 1. Requisites of contracts.",
@@ -144,11 +138,6 @@ def _rows(db_path: str, sql: str, params: tuple = ()) -> list[dict[str, Any]]:
         conn.close()
 
 
-# ---------------------------------------------------------------------------
-# F4 — the documented disjointness rule is the implemented one
-# ---------------------------------------------------------------------------
-
-
 def test_the_documented_rule_is_the_query_side_rule() -> None:
     """Both documents state the QUERY-side rule, and not the false one.
 
@@ -168,13 +157,11 @@ def test_the_documented_rule_is_the_query_side_rule() -> None:
             f"component, and a heading's ordinary words fire in lex and "
             f"title together"
         )
-    # The corrected rule is stated in both, and it says IDENTIFIER.
     for name, text in (("retrieval.md", retrieval), ("SPEC.md", spec)):
         assert "IDENTIFIER term fires in exactly one component" in text, (
             f"{name} must state the rule the code implements: the IDENTIFIER "
             f"term is the disjoint one"
         )
-    # And the DOCUMENT side is stated, not left to be discovered.
     assert "heading line" in retrieval
     assert "heading line" in spec
 
@@ -256,8 +243,6 @@ def test_the_lex_corpus_carries_the_heading_line(synthetic: SimpleNamespace) -> 
     checked = 0
     for node_id, terms in zip(doc_ids, term_freqs, strict=True):
         title_tokens = set(tokenize_for_bm25(titles.get(node_id, "")))
-        # The identifier words are in the corpus too; the ORDINARY words are
-        # the ones the claim is about, so the assertion is on them.
         ordinary = {token for token in title_tokens if token not in {"article", "1", "2", "3", "4"}}
         if not ordinary:
             continue
@@ -315,11 +300,6 @@ def test_the_retrieval_contract_test_exists_for_the_real_corpus() -> None:
         f"documentation's claim about the heading line depends on this "
         f"measurement"
     )
-
-
-# ---------------------------------------------------------------------------
-# F8 — the report publishes what a reader needs
-# ---------------------------------------------------------------------------
 
 
 def _report_text() -> str:
@@ -475,7 +455,6 @@ def test_the_report_names_the_title_and_hier_channels_as_vectorless_only() -> No
         "vectorless-only, so a reader knows the dense arm cannot have them"
     )
     assert "ident" in lowered, "the report must still name the 'ident' channel"
-    # The disclosure must be BEFORE the numbers it qualifies.
     assert lowered.index("vectorless-only") < lowered.index("the numbers (per arm"), (
         "the channel disclosure must come before the numbers it qualifies"
     )
@@ -497,7 +476,6 @@ def test_the_report_publishes_each_arms_corpus_size_and_surface() -> None:
     assert "surface" in text.lower(), "the report must name the surface each arm scores"
     assert "bm25" in text.lower(), "the vectorless arm's surface is a BM25 surface"
     assert "embedding" in text.lower(), "the dense arm's surface is an embedding surface"
-    # The disclosure must come BEFORE the numbers it qualifies.
     assert text.index("surface") < text.index("THE NUMBERS"), (
         "the corpus and surface disclosure must come before the numbers"
     )
@@ -549,7 +527,6 @@ def test_the_report_names_the_spot_check_method() -> None:
         "the report must say in plain words that this is NOT the builder's "
         "human re-score that evaluation.md section 4 asks for"
     )
-    # The method is printed NEXT TO the number it qualifies.
     assert text.index("method") < text.index("disagreement"), (
         "the method must be printed before the disagreement it qualifies"
     )
@@ -565,7 +542,6 @@ def test_the_report_publishes_n_judged_next_to_faithfulness() -> None:
     text = _report_text()
     assert "n_judged" in text, "the report must publish the number of judged claims"
     assert "47" in text, "the report must publish the judged-claim count itself"
-    # The count sits with the faithfulness line, in the same block.
     faithfulness_index = text.index("faithfulness=")
     n_judged_index = text.index("n_judged")
     assert n_judged_index > faithfulness_index, (
@@ -595,7 +571,6 @@ def test_the_report_says_the_two_latencies_are_different_units_of_work() -> None
     assert "re-score" in lowered, (
         "the report must say the vectorless arm's latency is a per-query re-score"
     )
-    # The disclosure must come BEFORE the numbers it qualifies.
     assert lowered.index("unit of work") < lowered.index("the numbers (per arm"), (
         "the latency disclosure must come before the numbers it qualifies"
     )
@@ -643,11 +618,6 @@ def test_the_report_discloses_the_unchecked_generation_reproducibility() -> None
     assert "5pp" in lowered or "+/-5pp" in lowered, (
         "the report must name the acceptance it is not meeting"
     )
-
-
-# ---------------------------------------------------------------------------
-# F8.6 — the store's docstring describes what the code does
-# ---------------------------------------------------------------------------
 
 
 def test_the_store_docstring_describes_the_incremental_write() -> None:

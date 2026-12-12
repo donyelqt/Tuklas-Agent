@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Prove scripts/check_no_vectors.py fails on each deliberate violation.
 
 Every case writes a temporary file into a quarantined path, runs the
@@ -17,8 +16,6 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCANNER = REPO_ROOT / "scripts" / "check_no_vectors.py"
 
-#: (label, relative path of the temp file, file body, substring the scanner
-#: must print for the case to count as proven).
 CASES: list[tuple[str, str, str, str]] = [
     (
         "deny-list import in apps/api/retrieval/",
@@ -133,7 +130,6 @@ def main() -> int:
             print(f"FAIL  {label}: exit {result.returncode}, expected {expected!r}")
             print(combined)
 
-    # The tree must be clean again.
     after = _run()
     if after.returncode != 0:
         failures.append("tree not clean after the probes")

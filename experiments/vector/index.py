@@ -57,15 +57,8 @@ from experiments.vector.embedder import EMBEDDING_DIM, Embedder
 
 _LOG = logging.getLogger(__name__)
 
-#: The five component names of retrieval.md §3. The dense arm fills one of
-#: them and reports 0.0 for the other four, so a component breakdown
-#: compares like with like across the arms.
 COMPONENT_NAMES: tuple[str, ...] = ("lex", "ident", "title", "ref", "hier")
 
-#: The component the dense similarity occupies. It is the ``lex`` slot
-#: because a dense similarity over the node's own text is a lexical-surface
-#: analogue: it scores the node's text against the query's text. The
-#: ``ident`` slot is a SYMBOLIC channel and the dense arm has none.
 DENSE_COMPONENT = "lex"
 
 
@@ -153,7 +146,6 @@ class VectorIndex:
         self._vectors: Any | None = None
         self._built = False
 
-    # -- construction ------------------------------------------------------
 
     def _embeddable_text(self, entry: CorpusEntry) -> str:
         """The text the arm embeds for one node."""
@@ -179,7 +171,6 @@ class VectorIndex:
             self._vectors = np.zeros((0, EMBEDDING_DIM), dtype="float32")
         self._built = True
 
-    # -- search ------------------------------------------------------------
 
     def search(self, query: str, top_k: int = 10) -> list[dict[str, Any]]:
         """The top-``top_k`` nodes for ``query``, by cosine similarity.
@@ -202,8 +193,6 @@ class VectorIndex:
         if self._vectors is None or not self._node_ids:
             return []
         query_vector = self.embedder.embed_one(query)
-        # The rows are unit vectors and the query vector is a unit vector,
-        # so the dot product IS the cosine similarity.
         raw = [float(value) for value in (self._vectors @ query_vector)]
         normalized = _min_max(raw)
         order = sorted(

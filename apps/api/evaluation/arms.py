@@ -72,26 +72,17 @@ from apps.api.retrieval.scoring import (
 
 _LOG = logging.getLogger(__name__)
 
-#: The two arm identifiers, exactly as api.md §4 names them.
 ARM_TUKLAS = "tuklas"
 ARM_VECTOR = "vector"
 ARM_NAMES: tuple[str, ...] = (ARM_TUKLAS, ARM_VECTOR)
 
-#: How many candidates an arm returns. The vectorless arm's own retrieval
-#: tool clamps at 20; the dense arm is clamped to the same number so the
-#: two arms are compared over the same candidate window.
 TOP_K = 20
 
-#: The vectorless arm's surface, in one sentence, for the run config and
-#: the report. It names WHAT the arm scores, because a reader comparing
-#: the two arms' numbers has to know the surfaces they were scored over.
 SURFACE_TUKLAS = (
     "per-document BM25 over leaf-node bodies and section-intro nodes, with the "
     "query's identifier tokens stripped from the lexical input"
 )
 
-#: The dense arm's surface, in one sentence, for the run config and the
-#: report.
 SURFACE_VECTOR = (
     "one dense embedding per node over the node's own text (which begins with "
     "its heading line), scored by cosine similarity over the same lexical "
@@ -99,25 +90,8 @@ SURFACE_VECTOR = (
 )
 
 
-#: The retrieval INSTRUMENT that produced the metric THIS harness records:
-#: the metric is computed over the node ids the ANSWER was produced from,
-#: the union of the agent's per-sub-question ``search_nodes`` results.
-#:
-#: This is the instrument the current code implements; the constant exists
-#: so the run row carries a versioned NAME for it rather than a fact a
-#: reader has to infer from the code version. A PREVIOUS harness computed
-#: the metric over a separate, one-off search over the whole question — a
-#: ranking the model never saw. The two measure different retrievals, so
-#: their numbers are not comparable, and a run row recorded under either
-#: instrument names which one it used:
 RETRIEVAL_INSTRUMENT_ANSWER_NODE_UNION = "answer-node-union-v1"
 
-#: The OLD instrument, named for the record: a separate one-off search
-#: over the whole question, a ranking the agent never saw. NO code path
-#: uses it any more; it exists so a reader of an old run row — or of
-#: this repo's history — has a name for what those numbers were
-#: measured over, and so the current constant's meaning is defined
-#: against its counterpart rather than against nothing.
 RETRIEVAL_INSTRUMENT_WHOLE_QUESTION_SEARCH = "whole-question-search-v0"
 
 
@@ -140,9 +114,6 @@ class RetrievalResult:
     latency_ms: int
     components: dict[str, dict[str, float]] = field(default_factory=dict)
     weights: dict[str, float] | None = None
-    #: The rendered lex paths the run's ``search_nodes`` calls took, as
-    #: the retrieval layer reported them. Empty when no search ran; the
-    #: caller records an empty list as not-recorded rather than guessing.
     lex_paths: list[str] = field(default_factory=list)
 
     def head(self, k: int) -> list[str]:
@@ -173,8 +144,6 @@ class AnswerResult:
     tokens_source: str | None
     retrieved_node_ids: list[str] = field(default_factory=list)
     weights: dict[str, float] | None = None
-    #: Same fact as the retrieval path's: the lex paths the run's
-    #: ``search_nodes`` calls took, as the layer reported them.
     lex_paths: list[str] = field(default_factory=list)
 
 
@@ -194,11 +163,6 @@ class Arm(Protocol):
     def describe(self) -> dict[str, Any]:
         """The arm's own description, for the run config."""
         ...
-
-
-# ---------------------------------------------------------------------------
-# helpers shared by both arms
-# ---------------------------------------------------------------------------
 
 
 def dense_embedded_text(node_id: str, title: str, text: str) -> str:
@@ -409,11 +373,6 @@ class _RunCache:
         self._served = {role}
 
 
-# ---------------------------------------------------------------------------
-# Arm A — the vectorless agent
-# ---------------------------------------------------------------------------
-
-
 class TuklasArm:
     """Arm A: the vectorless agent, exactly as the product runs it.
 
@@ -443,19 +402,11 @@ class TuklasArm:
         self.db_path = db_path
         self.document_id = document_id
         self._generator = generator
-        #: The weight snapshot this arm ranks with. The default is the
-        #: retrieval layer's own defaults (retrieval.md §3), so an arm
-        #: built without a config measures the product as it ships.
         self.weights: dict[str, float] = (
             dict(weights) if weights is not None else dict(WEIGHT_DEFAULTS)
         )
         self._runs = _RunCache()
         if index_root is not None:
-            # The per-document BM25 artifact lives under the index root
-            # (retrieval.md §2). A run against a store other than the
-            # default one must point the retrieval layer at the matching
-            # index root, or the lex component would silently fall back to
-            # the FTS5 path and score differently.
             from apps.api.retrieval import scoring
 
             scoring.INDEX_ROOT = index_root
@@ -619,11 +570,6 @@ class TuklasArm:
         ]
 
 
-# ---------------------------------------------------------------------------
-# Arm B — the dense baseline
-# ---------------------------------------------------------------------------
-
-
 class VectorArm:
     """Arm B: the dense baseline, with the SAME agent over the SAME corpus.
 
@@ -677,7 +623,6 @@ class VectorArm:
         self._corpus: list[Any] = []
         self._runs = _RunCache()
 
-    # -- the corpus --------------------------------------------------------
 
     def corpus(self) -> list[Any]:
         """The document's LEXICAL nodes, as the dense arm's corpus entries.
@@ -757,7 +702,6 @@ class VectorArm:
         description["surface"] = SURFACE_VECTOR
         return description
 
-    # -- the interface -----------------------------------------------------
 
     def retrieve(self, question: str, *, max_iterations: int = 12) -> RetrievalResult:
         """The dense ranking the ANSWER was produced from.
@@ -904,13 +848,6 @@ class VectorArm:
                 or hit.components.get("ident", 0.0) > 0.0
             ]
             hit_ids = [hit.node_id for hit in matched]
-            # The hits are filed under the RAW sub-question, because that is
-            # the key ``select_evidence`` looks them up by: the evidence
-            # gate reads the hits of each sub-question, and the sub-question
-            # is the planner's text, not the stripped query that was
-            # embedded. Filing them under the stripped text would leave the
-            # gate without the hits of every identifier-bearing
-            # sub-question.
             by_question = dict(state.get("_hits_by_question", {}))
             by_question.setdefault(raw_query, []).extend(matched)
             state["_hits_by_question"] = by_question
@@ -942,11 +879,6 @@ class VectorArm:
             return state
 
         return dense_search_nodes
-
-
-# ---------------------------------------------------------------------------
-# helpers
-# ---------------------------------------------------------------------------
 
 
 def _connect(db_path: str) -> Any:

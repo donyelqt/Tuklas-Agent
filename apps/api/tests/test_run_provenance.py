@@ -114,11 +114,6 @@ def corpus(tmp_path_factory: pytest.TempPathFactory) -> Any:
         shutil.rmtree(root, ignore_errors=True)
 
 
-# ---------------------------------------------------------------------------
-# 1. The lex path is reported by the code that chooses it
-# ---------------------------------------------------------------------------
-
-
 def test_score_nodes_reports_the_per_document_lex_path(corpus: Any) -> None:
     """With the artifact present, the layer reports the per-document path.
 
@@ -137,8 +132,6 @@ def test_score_nodes_reports_the_per_document_lex_path(corpus: Any) -> None:
     assert lex_path.path == scoring.LEX_PATH_PER_DOCUMENT_BM25
     assert lex_path.tokenizer_version == payload["tokenizer"]
     assert lex_path.artifact_sha256_16 == hashlib.sha256(artifact.read_bytes()).hexdigest()[:16]
-    # Every node of one call carries the same info: it is a property of
-    # the CALL.
     for hit in hits:
         assert hit.lex_path == lex_path
 
@@ -157,8 +150,6 @@ def test_score_nodes_reports_the_fts5_fallback_when_the_artifact_is_absent(
 
     artifact = Path(corpus["index_root"]) / corpus["doc_id"] / "bm25.json"
     assert artifact.exists()
-    # Simulate the artifact's absence for THIS document, exactly the
-    # condition the published run was measured under.
     saved = artifact.read_bytes()
     artifact.unlink()
     scoring._BM25_CACHE.clear()
@@ -213,11 +204,6 @@ def test_format_lex_path_renders_both_forms() -> None:
     )
 
 
-# ---------------------------------------------------------------------------
-# 2. The instrument constants
-# ---------------------------------------------------------------------------
-
-
 def test_the_instrument_constants_distinguish_the_two_instruments() -> None:
     """The current and old instrument names are distinct versioned ids.
 
@@ -231,11 +217,6 @@ def test_the_instrument_constants_distinguish_the_two_instruments() -> None:
         RETRIEVAL_INSTRUMENT_ANSWER_NODE_UNION
         != RETRIEVAL_INSTRUMENT_WHOLE_QUESTION_SEARCH
     )
-
-
-# ---------------------------------------------------------------------------
-# 3. A run recorded AFTER the change carries both facts
-# ---------------------------------------------------------------------------
 
 
 def _run_config(judge: Any) -> eval_config.RunConfig:
@@ -305,8 +286,6 @@ def test_a_new_run_records_the_instrument_and_the_layer_reported_lex_paths(
 
     recorded = run["lex_paths"]
     assert isinstance(recorded, list) and recorded, "the run must record its lex paths"
-    # What the layer ACTUALLY did for this document, straight from the
-    # retrieval layer's own report:
     _hits, lex_path = scoring.score_nodes(
         corpus["db_path"], corpus["doc_id"], "What is prescription?"
     )
@@ -314,7 +293,6 @@ def test_a_new_run_records_the_instrument_and_the_layer_reported_lex_paths(
     assert recorded == [expected]
     assert expected.startswith(scoring.LEX_PATH_PER_DOCUMENT_BM25)
 
-    # And the raw row carries them as columns, not only through the join.
     conn = sqlite3.connect(corpus["db_path"])
     row = conn.execute(
         "SELECT retrieval_instrument, lex_paths FROM evaluation_runs WHERE id = ?",
@@ -323,11 +301,6 @@ def test_a_new_run_records_the_instrument_and_the_layer_reported_lex_paths(
     conn.close()
     assert row[0] == RETRIEVAL_INSTRUMENT_ANSWER_NODE_UNION
     assert json.loads(row[1]) == [expected]
-
-
-# ---------------------------------------------------------------------------
-# 4. A run recorded BEFORE the change reads as not recorded
-# ---------------------------------------------------------------------------
 
 
 def _insert_legacy_run(db_path: str, evaluation_id: str) -> None:
@@ -419,8 +392,6 @@ def test_a_new_run_that_records_no_lex_path_writes_null_not_an_empty_list() -> N
         conn.close()
         assert raw_instrument is None
         assert raw_paths is None
-        # And the distinction survives the migration machinery: a brand-
-        # new database gets both columns from the same code path.
         with ingestion_db.connect(db_path) as conn:
             columns = {row[1] for row in conn.execute("PRAGMA table_info(evaluation_runs)")}
         assert "retrieval_instrument" in columns

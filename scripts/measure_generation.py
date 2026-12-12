@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """The Day-4 generation measurement (PLAN.md Day 4 acceptance).
 
 "5 gold questions pass an arm-blinded LLM judge with 100% of factual claims
@@ -48,10 +47,6 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 CORPUS = REPO_ROOT / "data" / "documents" / "civil-code-ra386-icnl.pdf"
 SLUG = "civil-code-public"
 
-#: The five gold questions of the Day-4 acceptance, with the provision each
-#: one is about. The full ten-question retrieval golden set is in
-#: apps/api/tests/test_retrieval.py (GOLDEN_10Q); the first five are used
-#: here because the Day-4 criterion names five.
 GOLD_5 = [
     ("What are the requisites of contracts?", "Article 1318"),
     ("Who are the compulsory heirs?", "Article 887"),
@@ -60,8 +55,6 @@ GOLD_5 = [
     ("What is succession as acquisition mode?", "Article 774"),
 ]
 
-#: Connective words that carry no claim. A sentence is checked for the words
-#: that assert something, not for its grammar.
 STOPWORDS = {
     "the", "and", "for", "that", "this", "with", "from", "they", "their",
     "there", "which", "when", "where", "what", "does", "have", "been", "were",
@@ -87,7 +80,6 @@ def _sentences(text: str) -> list[str]:
         line = raw_line.strip()
         if not line:
             continue
-        # A list item: keep it whole.
         if re.match(r"^(?:[-*•]|\d+[.)])\s+", line):
             lines.append(line)
             continue
@@ -167,23 +159,15 @@ def _measure(
             continue
         markers = [int(m) for m in re.findall(r"\[(\d+)\]", sentence)]
         if not markers:
-            # A sentence that only restates the question, with no marker,
-            # is a heading rather than an unmarked claim.
             if _content_words(sentence) and not _is_a_question(sentence):
                 unmarked.append(sentence)
             continue
         if _is_a_question(sentence):
-            # A heading that carries a marker is not a claim either.
             continue
         claims += 1
         if any(m not in citations for m in markers):
             unresolved.append(sentence)
             continue
-        # A sentence can carry SEVERAL markers, and each marker's node may
-        # support a different clause of it ("the requisites are [1]: consent
-        # ...; an object certain [2]"). So the sentence's words are checked
-        # against the UNION of the cited nodes, and a word that appears in
-        # none of them is the real failure.
         haystack = " ".join(
             node_texts.get(citations[m]["node_id"], "") for m in markers
         )

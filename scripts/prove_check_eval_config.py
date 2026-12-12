@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Prove scripts/check_eval_config.py fails on each deliberate violation.
 
 Every case writes a temporary config, runs the checker, asserts the exit
@@ -57,7 +56,6 @@ def _per_arm(model_b: str = "qwen2.5:3b") -> dict[str, Any]:
     return run
 
 
-#: (label, config builder, substring the checker must print).
 CASES: list[tuple[str, Any, str]] = [
     (
         "arms answer with different models",

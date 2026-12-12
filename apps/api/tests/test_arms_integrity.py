@@ -41,15 +41,8 @@ from apps.api.evaluation import arms as arms_module
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
-#: The real corpus, for the one test that needs it. The suite is
-#: CORPUS-FREE without it.
 CORPUS = REPO_ROOT / "data" / "documents" / "civil-code-ra386-icnl.pdf"
 
-#: The synthetic statute's pages. The FIRST page is a CHAPTER heading with
-#: its own intro text, so the corpus has a container node the vectorless
-#: arm's lexical corpus does NOT cover — which is what makes the F6 corpus
-#: test discriminate: before the fix the dense arm embedded the chapter
-#: and the vectorless arm's lex surface could not reach it at all.
 _SYNTHETIC_PAGES: list[tuple[str, str]] = [
     (
         "CHAPTER I. General Provisions",
@@ -96,7 +89,6 @@ _SYNTHETIC_PAGES: list[tuple[str, str]] = [
     ),
 ]
 
-#: The synthetic document's articles, by their printed number.
 _ARTICLE_IDS: tuple[str, ...] = tuple(
     f"node_synth-doc_article_{index}" for index in range(1, 9)
 )
@@ -178,11 +170,6 @@ def _dense_arm(corpus: Any) -> Any:
     )
 
 
-# ---------------------------------------------------------------------------
-# F1 — the metric comes from the retrieval the ANSWER came from
-# ---------------------------------------------------------------------------
-
-
 def test_the_retrieval_metric_comes_from_the_answer_path(corpus: Any) -> None:
     """The arm's ranking IS the ranking the answer was produced from.
 
@@ -205,7 +192,6 @@ def test_the_retrieval_metric_comes_from_the_answer_path(corpus: Any) -> None:
     sub_questions = _split_query(question)
     assert len(sub_questions) > 1, "the question must split, or there is no case"
 
-    # The whole-question ranking: what the metric used to measure.
     whole_hits = retrieval_api.search_nodes(
         query=question,
         document_id=corpus["slug"],
@@ -214,7 +200,6 @@ def test_the_retrieval_metric_comes_from_the_answer_path(corpus: Any) -> None:
     )
     whole_ids = [hit.node_id for hit in whole_hits]
 
-    # The per-sub-question union: what the answer actually rests on.
     union: list[str] = []
     for sub_question in sub_questions:
         hits = retrieval_api.search_nodes(
@@ -231,7 +216,6 @@ def test_the_retrieval_metric_comes_from_the_answer_path(corpus: Any) -> None:
             if matched and hit.node_id not in union:
                 union.append(hit.node_id)
 
-    # The case must DISCRIMINATE, or the assertion below proves nothing.
     assert union, "the sub-questions must retrieve something"
     assert whole_ids[:5] != union[:5], (
         "the whole-question ranking and the sub-question ranking must differ "
@@ -285,9 +269,6 @@ def test_the_dense_arm_records_its_own_per_sub_question_results(corpus: Any) -> 
     answer = arm.answer(question)
 
     assert retrieval.node_ids == answer.retrieved_node_ids
-    # The dense arm's node ids come from ITS OWN per-sub-question
-    # searches, so they are a subset of the corpus it ranks over and a
-    # union over the sub-questions.
     corpus_ids = {entry.node_id for entry in arm.corpus()}
     assert set(retrieval.node_ids) <= corpus_ids
     assert retrieval.node_ids, "the dense arm retrieved nothing"
@@ -348,16 +329,13 @@ def test_the_stored_rows_carry_the_answer_paths_ranking(corpus: Any) -> None:
     loaded = eval_store.load_evaluation(corpus["db_path"], outcome["evaluation_id"])
     assert loaded is not None
     rows = loaded["questions"]
-    assert len(rows) == 2  # one question, two arms
+    assert len(rows) == 2
 
     for row in rows:
-        # The SHAPE is unchanged: a JSON list of node id strings.
         assert isinstance(row["retrieved_nodes"], list)
         assert all(isinstance(node, str) for node in row["retrieved_nodes"])
         assert row["retrieved_nodes"], row
 
-    # The stored list must be the answer path's list, IN THE ANSWER
-    # PATH'S ORDER, for BOTH arms.
     vectorless = _vectorless_arm(corpus)
     dense = _dense_arm(corpus)
     tuklas = next(row for row in rows if row["arm"] == "tuklas")
@@ -366,8 +344,6 @@ def test_the_stored_rows_carry_the_answer_paths_ranking(corpus: Any) -> None:
     assert tuklas["retrieved_nodes"] == vectorless.answer(question_text).retrieved_node_ids
     assert vector["retrieved_nodes"] == dense.answer(question_text).retrieved_node_ids
 
-    # And the two lists must DIFFER, or the assertion above would hold
-    # for a whole-question ranking too.
     assert tuklas["retrieved_nodes"] != vector["retrieved_nodes"]
 
 
@@ -417,8 +393,6 @@ def test_the_metric_and_the_answer_come_from_ONE_agent_run(
 
     for arm in (_vectorless_arm(corpus), _dense_arm(corpus)):
         states.clear()
-        # The answer is read FIRST, on purpose: the two reads must
-        # share a run whichever order they arrive in.
         answer = arm.answer(question)
         retrieval = arm.retrieve(question)
 
@@ -467,18 +441,11 @@ def test_a_repeated_question_runs_the_agent_again(
 
     arm.retrieve(question)
     arm.answer(question)
-    # The two reads of ONE question share one run.
     assert len(calls) == 1, calls
 
-    # The SECOND occurrence of the same question must run the agent again.
     arm.retrieve(question)
     arm.answer(question)
     assert len(calls) == 2, calls
-
-
-# ---------------------------------------------------------------------------
-# F5 — the dense arm embeds the node's text ONCE
-# ---------------------------------------------------------------------------
 
 
 def test_the_dense_arm_does_not_embed_the_title_twice() -> None:
@@ -504,8 +471,6 @@ def test_the_dense_arm_does_not_embed_the_title_twice() -> None:
 
     assert embedded == text, "the embedded text must be the node's own text, once"
     assert embedded.count(title) == 1, "the title must not be embedded twice"
-    # The embedded surface must not carry a second copy of the heading
-    # ahead of the body.
     assert not embedded.startswith(f"{title}\n{title}")
 
 
@@ -540,11 +505,6 @@ def test_the_dense_arm_embeds_a_text_that_does_not_carry_its_title() -> None:
     assert arms_module.dense_embedded_text("n1", title, text) == text
 
 
-# ---------------------------------------------------------------------------
-# F6 — the two arms score the same surface
-# ---------------------------------------------------------------------------
-
-
 def test_the_two_arms_rank_the_same_lexical_node_set(corpus: Any) -> None:
     """The dense arm's corpus IS the vectorless arm's lexical corpus.
 
@@ -570,11 +530,8 @@ def test_the_two_arms_rank_the_same_lexical_node_set(corpus: Any) -> None:
         "the dense arm must rank over the node set the vectorless arm's "
         "lexical corpus covers"
     )
-    # The rule is the primary path's, and the harness uses it.
     for entry in dense.corpus():
         assert in_lex_corpus("article", entry.text) or in_lex_corpus("section", entry.text)
-    # The chapter is in the tree and NOT in the lexical corpus, so the
-    # case discriminates: before the fix the dense arm embedded it.
     assert "node_synth-doc_chapter_i" not in dense_ids
 
 
@@ -601,8 +558,6 @@ def test_the_dense_arms_query_has_no_identifier_tokens() -> None:
     assert "article" not in stripped.lower()
     assert "require" in stripped.lower(), "the CONTENT words must survive"
 
-    # The tokens the vectorless arm strips are exactly the ones the
-    # dense arm strips: one normalizer, one rule.
     for token in label_tokens(query):
         assert token not in stripped.lower()
 
@@ -650,8 +605,6 @@ def test_a_bare_identifier_query_strips_to_nothing(corpus: Any) -> None:
     stripped = arms_module.identifier_free_query(query)
 
     assert stripped == ""
-    # The vectorless arm's own lexical input for the same query: the
-    # identifier tokens are the whole query, so nothing survives.
     from apps.api.retrieval.normalizer import label_tokens
     from apps.api.retrieval.scoring import tokenize_for_bm25
 
@@ -661,7 +614,6 @@ def test_a_bare_identifier_query_strips_to_nothing(corpus: Any) -> None:
     ]
     assert lex_tokens == [], "the vectorless arm's lexical input is empty here"
 
-    # The dense arm embeds the empty string, and the search still runs.
     from apps.api.agent import state as agent_state
 
     arm = _dense_arm(corpus)
@@ -694,11 +646,7 @@ def test_both_arms_describe_their_corpus_size_and_surface(corpus: Any) -> None:
         assert isinstance(description.get("surface"), str)
         assert description["surface"].strip()
 
-    # The dense arm embeds the vectorless arm's lexical node set, so the
-    # two numbers are the same number.
     assert dense.describe()["n_nodes"] == vectorless.describe()["n_lex_nodes"]
-    # The vectorless arm RANKS more nodes than it lexes: its ident, title
-    # and hier channels reach containers the lexical corpus does not.
     assert vectorless.describe()["n_nodes"] > vectorless.describe()["n_lex_nodes"]
 
 

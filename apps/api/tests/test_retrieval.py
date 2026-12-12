@@ -58,11 +58,6 @@ def _write_pdf(path: Path, pages: list[str]) -> None:
     doc.close()
 
 
-# ---------------------------------------------------------------------------
-# Fixture: one real ingest + indexes for the whole module
-# ---------------------------------------------------------------------------
-
-
 @pytest.fixture(scope="module")
 def civil_code(
     tmp_path_factory: pytest.TempPathFactory, request: pytest.FixtureRequest
@@ -74,9 +69,6 @@ def civil_code(
     index_root = tmp_path_factory.mktemp("retrieval-indexes")
     doc = ingest_pdf(str(CORPUS), slug=SLUG, db_path=str(db_path))
     build_indexes(str(db_path), doc.id, index_root=index_root)
-    # The runtime lex path scores from the persisted per-document model at
-    # scoring.INDEX_ROOT; point it at this module's tmp index root so every
-    # test exercises the same (per-document) path production uses.
     import apps.api.retrieval.scoring as _scoring
 
     _original_root = _scoring.INDEX_ROOT
@@ -130,41 +122,24 @@ def _seed_node(db_path: str, node_id: str, text: str, page_start: int | None = 1
     return _node(db_path, node_id)
 
 
-# ---------------------------------------------------------------------------
-# 1. Normalizer golden (retrieval.md §4)
-# ---------------------------------------------------------------------------
-
-
 def test_retrieval_normalizer_golden() -> None:
-    # 'Art. 1318' / 'Article 1318' / '§1318' all canonicalize identically.
     assert normalize_label("Art. 1318") == "art 1318"
     assert normalize_label("Article 1318") == "art 1318"
     assert normalize_label("§1318") == "art 1318"
     assert normalize_label("Chapter 2") == "ch 2"
     assert normalize_label("TITLE IV") == "title iv"
-    # digits preserved
     assert "1318" in normalize_label("Art. 1318")
     assert normalize_label("Section 45") == "sec 45"
-    # letter/parenthesized suffixes survive canonicalization (distinct labels)
     assert normalize_label("Art. 2000(a)") == "art 2000a"
     assert normalize_label("Article 2000a") == "art 2000a"
-    # ranges expand
     assert expand_range("1318-1320") == ["1318", "1319", "1320"]
-    # a bare § sign bridges to BOTH section label families (retrieval.md §4):
-    # §-printed and word-printed provisions resolve to the same ident component.
     labels = dict(extract_labels("§ 1318"))
     assert labels.get("art 1318") == 1.0
     assert labels.get("sec 1318") == 1.0
-    # 'subchapter' canonicalizes and ranks at the 0.5 container level like 'ch'.
     assert normalize_label("Subchapter V") == "subch v"
     sub_labels = dict(extract_labels("Subchapter V of chapter 11"))
     assert sub_labels.get("subch v") == 0.5
     assert sub_labels.get("ch 11") == 0.5
-
-
-# ---------------------------------------------------------------------------
-# 2. Disjoint scoring inputs + two-pass ordering (retrieval.md §3)
-# ---------------------------------------------------------------------------
 
 
 def test_retrieval_scoring_disjoint_inputs(civil_code: SimpleNamespace) -> None:
@@ -178,24 +153,16 @@ def test_retrieval_scoring_disjoint_inputs(civil_code: SimpleNamespace) -> None:
     assert DOC_1318 in by_id, "exact identifier must surface the article node"
     gold = by_id[DOC_1318]
 
-    # all five components present on every hit
     for hit in hits:
         assert set(hit.components) == COMPONENT_KEYS
 
-    # §6 fallback flag surfaces on every ScoredNode; the real Civil Code ingest
-    # parses above threshold, so every search_nodes hit must carry fallback=False.
     assert all(h.fallback is False for h in search_nodes("contract", doc_id, db_path=db))
 
-    # ident fires for the exact-id node and for nobody without an id match
     assert gold.components["ident"] > 0
     body_only = [h for h in hits if h.components["ident"] == 0]
     assert any(h.components["lex"] > 0 for h in body_only), \
         "body-term matches must fire lex alone (ident untouched)"
 
-    # disjointness: the identifier token must not double-fire lex. A node whose
-    # BODY carries the query's substantive terms ('meeting of minds') must
-    # out-lex the gold node, whose own body lacks that phrase — proving the
-    # id/title tokens were stripped from the BM25 input.
     phrase_rows = _rows(
         db,
         "SELECT id, text FROM nodes WHERE document_id = ? AND text LIKE '%meeting of minds%'",
@@ -209,17 +176,11 @@ def test_retrieval_scoring_disjoint_inputs(civil_code: SimpleNamespace) -> None:
     assert gold.components["lex"] < best_body_lex, \
         "lex of the exact-id node must not be inflated by its identifier/title tokens"
 
-    # weight clamp: out-of-range weights rejected, defaults all 1.0
     assert WEIGHT_DEFAULTS == {"lex": 1.0, "ident": 1.0, "title": 1.0, "ref": 1.0, "hier": 1.0}
     with pytest.raises(ValueError):
         score_nodes(db, doc_id, query, weights={"lex": 3.0})
     with pytest.raises(ValueError):
         score_nodes(db, doc_id, query, weights={"hier": -0.1})
-    # The identifier's own token must not reach the lex input. This is the
-    # disjoint-inputs rule in its most direct form, and it is easy to break
-    # silently: returning match objects instead of strings from the tokenizer
-    # makes the set non-empty for the wrong reason, the token survives into
-    # the BM25 query, and the identifier fires TWICE (ident and lex).
     consumed = label_tokens("What does article 1318 require?")
     assert consumed == {"article", "1318"}, (
         f"label_tokens must yield the consumed words, got {consumed!r}"
@@ -227,8 +188,6 @@ def test_retrieval_scoring_disjoint_inputs(civil_code: SimpleNamespace) -> None:
     assert all(isinstance(token, str) for token in consumed), (
         "label_tokens must yield strings, not match objects"
     )
-    # two-pass order: pass-1 all-zero => pass-2 ref/hier must be 0
-    # (broaden-retry condition per retrieval.md §3).
     gibberish = "qqzz wumpus frobnicate"
     zero_hits, _lp = score_nodes(db, doc_id, gibberish)
     for hit in zero_hits:
@@ -239,11 +198,6 @@ def test_retrieval_scoring_disjoint_inputs(civil_code: SimpleNamespace) -> None:
             )
 
 
-# ---------------------------------------------------------------------------
-# 3. Two-pass ref/hier against frozen pass-1 sets (retrieval.md §3)
-# ---------------------------------------------------------------------------
-
-
 def test_retrieval_two_pass_ref_hier(civil_code: SimpleNamespace) -> None:
     db, doc_id = civil_code.db, civil_code.doc_id
     query = "Article 1318 meeting of minds between parties"
@@ -251,12 +205,10 @@ def test_retrieval_two_pass_ref_hier(civil_code: SimpleNamespace) -> None:
     base, _lp = score_nodes(db, doc_id, query)
     assert base
 
-    # frozen pass-1 sets, reconstructed from the reported lex components
     lex_ranked = sorted(base, key=lambda h: h.components["lex"], reverse=True)
     top3 = [h.node_id for h in lex_ranked[:3]]
     top5 = [h.node_id for h in lex_ranked[:5]]
 
-    # hier: a sibling (same parent) of a pass-1 lex-top-3 node must score hier>0
     top3_parents = {_node(db, nid)["parent_id"] for nid in top3}
     siblings = [
         h for h in base
@@ -266,8 +218,6 @@ def test_retrieval_two_pass_ref_hier(civil_code: SimpleNamespace) -> None:
     assert any(h.components["hier"] > 0 for h in siblings), \
         "siblings of lex-top-3 nodes must receive the hier bonus"
 
-    # ref: seed edges from a lex-top-5 node — one direct, one 2-hop chain —
-    # to targets that currently have ref == 0, then re-score.
     source = top5[0]
     targets = [h.node_id for h in base if h.components["ref"] == 0 and h.node_id != source]
     assert len(targets) >= 2, "need fresh ref-zero targets to observe the ref bonus"
@@ -281,7 +231,6 @@ def test_retrieval_two_pass_ref_hier(civil_code: SimpleNamespace) -> None:
                         "pursuant to the referenced provision")
         _seed_reference(db, probe_refs[1], direct, second_hop,
                         "see the cross-referenced article")
-        # 2-hop chain: source -> direct -> second_hop
 
         rescored_hits, _lp = score_nodes(db, doc_id, query)
         rescored = {h.node_id: h for h in rescored_hits}
@@ -298,12 +247,6 @@ def test_retrieval_two_pass_ref_hier(civil_code: SimpleNamespace) -> None:
             conn.commit()
         finally:
             conn.close()
-
-
-# ---------------------------------------------------------------------------
-# 3b. Per-document lex reproducibility (retrieval.md §2 + PRD: re-run
-# reproduces retrieval exactly)
-# ---------------------------------------------------------------------------
 
 
 def test_retrieval_lex_per_document(tmp_path: Path) -> None:
@@ -326,7 +269,6 @@ def test_retrieval_lex_per_document(tmp_path: Path) -> None:
     doc = ingest_pdf(str(CORPUS), slug=SLUG, db_path=str(db_path))
     build_indexes(str(db_path), doc.id, index_root=index_root)
 
-    # Score against THIS test's index root (mirror the fixture pattern).
     _original_root = scoring_module.INDEX_ROOT
     scoring_module.INDEX_ROOT = index_root
     try:
@@ -341,7 +283,6 @@ def test_retrieval_lex_per_document(tmp_path: Path) -> None:
         probe_ids = list(before)[:3]
         captured = {nid: before[nid] for nid in probe_ids}
 
-        # Ingest a second, unrelated document into the SAME db and re-score doc 1.
         other_pdf = tmp_path / "other-doc.pdf"
         _write_pdf(
             other_pdf,
@@ -367,26 +308,18 @@ def test_retrieval_lex_per_document(tmp_path: Path) -> None:
         scoring_module.INDEX_ROOT = _original_root
 
 
-# ---------------------------------------------------------------------------
-# 4. Tool caps (retrieval.md §5, architecture.md §4)
-# ---------------------------------------------------------------------------
-
-
 def test_retrieval_tools_caps(civil_code: SimpleNamespace) -> None:
     db, doc_id = civil_code.db, civil_code.doc_id
 
-    # search_nodes: default 10, hard max 20, > 20 rejected
     assert len(search_nodes("contract", doc_id, db_path=db)) <= 10
     assert len(search_nodes("contract", doc_id, top_k=20, db_path=db)) <= 20
     with pytest.raises(ValueError):
         search_nodes("contract", doc_id, top_k=21, db_path=db)
 
-    # inspect_node: single node, text capped at 8000 chars
     full = inspect_node(DOC_1318, db_path=db)
     assert isinstance(full, dict)
     assert len(full["text"]) <= 8000
 
-    # list_children: max 50 rows, 200-char summaries; over-limit rejected
     parent_id = _node(db, DOC_1318)["parent_id"]
     with pytest.raises(ValueError):
         list_children(parent_id, limit=51, db_path=db)
@@ -396,11 +329,9 @@ def test_retrieval_tools_caps(civil_code: SimpleNamespace) -> None:
         summary = child.get("text", child.get("summary", ""))
         assert len(summary) <= 200
 
-    # get_parent: single node or None
     parent = get_parent(DOC_1318, db_path=db)
     assert parent is not None and parent["node_id"] == parent_id
 
-    # expand_context: radius <= 2, <= 5 nodes, <= 2000 chars each
     with pytest.raises(ValueError):
         expand_context(DOC_1318, radius=3, db_path=db)
     context = expand_context(DOC_1318, radius=2, db_path=db)
@@ -408,7 +339,6 @@ def test_retrieval_tools_caps(civil_code: SimpleNamespace) -> None:
     for item in context:
         assert len(item["text"]) <= 2000
 
-    # follow_reference: NULL target -> unresolved, node None (agent must not invent)
     rows = _rows(db, "SELECT id FROM references_ WHERE target_node_id IS NULL")
     if rows:
         null_ref = rows[0]["id"]
@@ -420,14 +350,12 @@ def test_retrieval_tools_caps(civil_code: SimpleNamespace) -> None:
     assert result["status"] == "unresolved"
     assert result["node"] is None
 
-    # get_source: text + pages + path, text capped at 8000 (architecture.md §4)
     long_text = (
         "Obligations arising from contracts have the force of law between the "
         "contracting parties and must be complied with in good faith. " * 200
     )[:9000]
     long_id = f"node_{SLUG}_get_source_cap_probe"
     _seed_node(db, long_id, long_text, page_start=1)
-    # Attach to a real parent so hierarchy_path is populated too.
     real_parent = _node(db, DOC_1318)["parent_id"]
     conn = sqlite3.connect(db)
     try:
@@ -443,11 +371,6 @@ def test_retrieval_tools_caps(civil_code: SimpleNamespace) -> None:
     assert src["hierarchy_path"]
 
 
-# ---------------------------------------------------------------------------
-# 5. select_evidence pipeline (retrieval.md §5)
-# ---------------------------------------------------------------------------
-
-
 def test_retrieval_expand_context_nearest_siblings(civil_code: SimpleNamespace) -> None:
     """expand_context picks the radius NEAREST siblings by position distance,
     not the lowest-position siblings (docstring contract).
@@ -460,7 +383,6 @@ def test_retrieval_expand_context_nearest_siblings(civil_code: SimpleNamespace) 
     db = civil_code.db
     parent_id = f"node_{SLUG}_expand_probe_parent"
     focal_id = f"node_{SLUG}_expand_probe_focal"
-    # Clean any leftovers so re-runs stay deterministic.
     probe_ids = [parent_id, focal_id] + [
         f"node_{SLUG}_expand_probe_sib_{pos}" for pos in (0, 1, 9, 11)
     ]
@@ -469,7 +391,6 @@ def test_retrieval_expand_context_nearest_siblings(civil_code: SimpleNamespace) 
         conn.executemany(
             "DELETE FROM nodes WHERE id = ?", [(nid,) for nid in probe_ids]
         )
-        # Synthetic parent at depth 0; children at depth 1 straddling focal 10.
         conn.execute(
             "INSERT INTO nodes (id, document_id, parent_id, type, title, text,"
             " page_start, page_end, depth, position) VALUES (?,?,?,?,?,?,?,?,?,?)",
@@ -499,7 +420,6 @@ def test_retrieval_expand_context_nearest_siblings(civil_code: SimpleNamespace) 
         returned_ids = [item["node_id"] for item in context]
         assert focal_id in returned_ids, "focal node must always be included"
         non_focal = [nid for nid in returned_ids if nid != focal_id]
-        # radius=1: parent + 1 nearest sibling (descendants budget exhausted).
         assert f"node_{SLUG}_expand_probe_sib_9" in non_focal, (
             f"nearest sibling (position 9) must be selected, got {non_focal}"
         )
@@ -508,7 +428,6 @@ def test_retrieval_expand_context_nearest_siblings(civil_code: SimpleNamespace) 
         )
         assert len(context) <= 5
 
-        # radius=2: parent + the two nearest siblings (9 and 11), still not 0/1.
         context2 = expand_context(focal_id, radius=2, db_path=db)
         returned2 = [item["node_id"] for item in context2]
         non_focal2 = [nid for nid in returned2 if nid != focal_id]
@@ -532,7 +451,6 @@ def test_retrieval_select_evidence_pipeline(civil_code: SimpleNamespace) -> None
     db, doc_id = civil_code.db, civil_code.doc_id
     sub_questions = ["What are the requisites of contracts?"]
 
-    # a page-span-less node (page_start NULL) must be dropped by the pipeline
     spanless = _seed_node(
         db, f"node_{SLUG}_page_probe_spanless",
         "A contract is a meeting of minds between two parties whereby one binds "
@@ -571,8 +489,6 @@ def test_retrieval_select_evidence_pipeline(civil_code: SimpleNamespace) -> None
     scores = [k["score"] for k in kept]
     assert scores == sorted(scores, reverse=True), "kept must be ranked score-desc"
 
-    # nothing clears the 0.15 gate -> insufficient (kept may still hold the
-    # zero-score top-8 window; the gate, not a pre-filter, decides insufficiency)
     empty_hits, _lp = score_nodes(db, doc_id, "qqzz wumpus frobnicate")
     no_evidence = select_evidence(
         empty_hits, ["quantum chromodynamics entanglement flux"], db_path=db
@@ -620,18 +536,10 @@ def test_retrieval_select_evidence_top8_window(civil_code: SimpleNamespace) -> N
     assert len(kept) == 8
     kept_scores = {k["node_id"]: k["score"] for k in kept}
     assert all(score >= 0.10 for score in kept_scores.values())
-    # 0.14 node is inside the top-8 window (9th and 10th fall off).
     assert ids[5] in kept_scores
     assert ids[8] not in kept_scores and ids[9] not in kept_scores
-    # Gate carries only nodes meeting BOTH conditions: score >= 0.15 and a
-    # supporter signal (lex > 0 — only the first probe has lex, so only it).
     assert set(result["gate"]["node_ids"]) == {ids[0]}
     assert result["gate"]["per_question"]["q"] == [ids[0]]
-
-
-# ---------------------------------------------------------------------------
-# 6. Context Builder budget contract (CONSTRAINTS.md: test_context_builder_budget)
-# ---------------------------------------------------------------------------
 
 
 def _big_text(n: int) -> str:
@@ -657,7 +565,6 @@ def _part(node_id: str, text: str, score: float, depth: int = 1, position: int =
 
 
 def test_context_builder_budget(civil_code: SimpleNamespace) -> None:
-    # 8 nodes x 2400 chars = 19200 > 12000 budget; gate pins the top 2.
     items = [
         _part(f"probe-n{i}", _big_text(30), round(0.9 - 0.1 * i, 2))
         for i in range(8)
@@ -675,15 +582,12 @@ def test_context_builder_budget(civil_code: SimpleNamespace) -> None:
     for gid in gate_ids:
         assert gid in kept_ids, "gate-set nodes must never be dropped"
 
-    # overflow drops lowest-score first: the two 0.1-score nodes are gone
     assert "probe-n7" not in kept_ids
     assert "probe-n6" not in kept_ids
 
-    # order: score desc
     part_scores = [p["score"] for p in parts]
     assert part_scores == sorted(part_scores, reverse=True)
 
-    # ties: shallower depth first, then position asc
     tied = [
         _part("probe-tie-deep", _big_text(2), 0.5, depth=2, position=0),
         _part("probe-tie-shallow", _big_text(2), 0.5, depth=1, position=1),
@@ -694,7 +598,6 @@ def test_context_builder_budget(civil_code: SimpleNamespace) -> None:
     assert tie_ids.index("probe-tie-pos0") < tie_ids.index("probe-tie-shallow") \
         < tie_ids.index("probe-tie-deep"), "tie-break: depth asc, then position asc"
 
-    # gate set ALONE exceeds budget -> proportional truncation, flag raised
     huge_gate = [
         _part("probe-gate-a", "x" * 9000, 0.99),
         _part("probe-gate-b", "y" * 9000, 0.98),
@@ -706,7 +609,6 @@ def test_context_builder_budget(civil_code: SimpleNamespace) -> None:
     assert {p["node_id"] for p in overflow["parts"]} == {"probe-gate-a", "probe-gate-b"}
     lens = [len(p["text"]) for p in overflow["parts"]]
     assert all(length < 9000 for length in lens), "gate parts must be proportionally truncated"
-    # equal-length texts -> equal shares is the correct proportional output
     assert lens[0] == lens[1], "proportional: equal-length texts get equal shares"
 
 
@@ -733,7 +635,6 @@ def test_retrieval_context_proportional_truncation(civil_code: SimpleNamespace) 
     lens = [len(p["text"]) for p in parts]
     assert lens[0] > lens[1] > lens[2], "shares must follow text-length order"
 
-    # each length within [floor-1, floor+2] of the exact proportional share
     total_len = sum(texts_len := [len(t) for t in texts])
     for length, text_len in zip(lens, texts_len, strict=True):
         exact = 12000 * text_len / total_len
@@ -741,10 +642,6 @@ def test_retrieval_context_proportional_truncation(civil_code: SimpleNamespace) 
             f"share {length} not near proportional {exact:.1f}"
         )
 
-
-# ---------------------------------------------------------------------------
-# 7. Golden 10-question smoke (retrieval.md §8)
-# ---------------------------------------------------------------------------
 
 GOLDEN_10Q = [
     ("What are the requisites of contracts?", f"node_{SLUG}_article_1318"),
@@ -765,7 +662,6 @@ GOLDEN_10Q = [
 def test_retrieval_golden_10q_smoke(
     civil_code: SimpleNamespace, question: str, gold_node: str
 ) -> None:
-    # gold ids must be real nodes of the fixed tree
     _node(civil_code.db, gold_node)
 
     hits = search_nodes(question, civil_code.doc_id, top_k=10, db_path=civil_code.db)
@@ -776,19 +672,6 @@ def test_retrieval_golden_10q_smoke(
     )
 
 
-# ---------------------------------------------------------------------------
-# 7b. A question that NAMES a provision (the named-provision defect)
-# ---------------------------------------------------------------------------
-
-#: The defect this pins: a query that names a provision AND carries other
-#: content words used to lose the named provision from the top-8 evidence
-#: window, because §3's five bounded components are SUMMED and the `ident`
-#: component (capped at 1.0) could not outrank a competitor that accumulated
-#: `lex 1.0 + title 0.1 + hier 1.0 = 2.1`. Measured on the Civil Code before
-#: the fix: "What does article 1318 require?" put article 1318 at rank 10, out
-#: of the window, behind article 1395 - a DIFFERENT provision. The golden
-#: 10Q never caught it because none of its questions name a provision that
-#: way.
 NAMED_PROVISION_QUESTIONS = [
     ("What does article 1318 require?", f"node_{SLUG}_article_1318"),
     ("What does article 2124 provide?", f"node_{SLUG}_article_2124"),
@@ -816,15 +699,10 @@ def test_retrieval_named_provision_ranks_first(
         f"{question!r} -> the named provision must rank first, got "
         f"{[(h.node_id, round(h.score, 3)) for h in hits[:3]]}"
     )
-    # The node must be marked as the one the query identifies, so every
-    # downstream cut (evidence window, context builder) can respect it.
     assert hits[0].identified is True, (
         f"{question!r} -> the named provision must carry the identified flag"
     )
-    # And the ident component must still be the §3 value: 1.0 for the node
-    # that owns the exact label.
     assert hits[0].components["ident"] == 1.0
-    # The components contract is frozen at five keys.
     assert set(hits[0].components) == COMPONENT_KEYS
 
 
@@ -846,8 +724,6 @@ def test_retrieval_named_provision_survives_the_evidence_window(
         f"{question!r} -> the named provision must lead the evidence window, got "
         f"{[k['node_id'] for k in kept[:3]]}"
     )
-    # It must be a SUPPORTER, not merely present: the gate has to be able to
-    # pass on it.
     supporters = evidence["gate"]["per_question"][question]
     assert named_node in supporters, (
         f"{question!r} -> the named provision must support the sub-question"
@@ -874,7 +750,6 @@ def test_retrieval_named_provision_leads_the_prompt(
         f"the named provision must lead the prompt, got "
         f"{[p['node_id'] for p in parts[:3]]}"
     )
-    # The prompt part's score is the §3 score; the order is not a score bump.
     kept_scores = {k["node_id"]: k["score"] for k in evidence["kept"]}
     assert parts[0]["score"] == kept_scores[named_node]
 
@@ -930,27 +805,17 @@ def test_retrieval_own_identity_ignores_cited_provisions() -> None:
     assert own_identity(
         "article", "Article 244. The provisions of articles 226 to 228 and 235 to 236."
     ) == ("art 244", 1.0)
-    # A container label is 0.5 and belongs to its own family.
     assert own_identity("chapter", "CHAPTER 2") == ("ch 2", 0.5)
     assert own_identity("title", "TITLE IV") == ("title iv", 0.5)
     assert own_identity("book", "BOOK I") == ("book i", 0.5)
-    # The node type must match the label family: a chapter cannot own an
-    # article, and an article cannot own a chapter.
     assert own_identity("chapter", "Article 1318. There is no contract...") is None
     assert own_identity("article", "CHAPTER 2") is None
-    # Body text owns nothing.
     assert own_identity(
         "article", "at the expense of the usufructuary. (500)"
     ) is None
     assert own_identity("part", "party wall supports a building belonging to him. (575)") is None
 
 
-#: The defect this pins: a query naming SEVERAL provisions captured only
-#: the FIRST one. "Compare articles 1318 and 2124" yielded the label
-#: "art 1318" alone, so article 2124 was invisible to the identifier
-#: channel - and the planner then split the question into "Compare articles
-#: 1318" and "2124", where "2124" is a bare number and carries no label at
-#: all. The second provision could never be identified.
 COORDINATED_PROVISION_QUESTIONS = [
     ("Compare articles 1318 and 2124", ["art 1318", "art 2124"]),
     (
@@ -1028,8 +893,6 @@ def test_retrieval_context_protects_the_identified_node_from_eviction() -> None:
         {"node_id": "n_low", "text": "x" * 100, "score": 0.05, "depth": 4,
          "position": 3, "identified": False},
     ]
-    # The gate protects the strong supporters, NOT the identified node: that
-    # is the real case, and it is the one that used to evict it.
     evidence = {
         "kept": kept,
         "insufficient": False,
@@ -1044,7 +907,6 @@ def test_retrieval_context_protects_the_identified_node_from_eviction() -> None:
             f"the identified node must survive a {budget}-character budget, "
             f"got {ids}"
         )
-        # And it still leads, because the precedence is an order.
         assert ids[0] == "n_target", (
             f"the identified node must lead the prompt at every budget, got {ids}"
         )
@@ -1145,8 +1007,6 @@ def test_retrieval_inherited_label_is_not_the_owning_level(
     assert len(rows) == 1, f"art 1318 must be owned by one node, got {len(rows)}"
     assert float(rows[0]["level"]) == 1.0
 
-    # A CONTAINER label: a node under "CHAPTER 2" carries "ch 2", and the
-    # component value is the container level, 0.5.
     hits, _lp = score_nodes(db, doc_id, "chapter 2")
     ch2 = [h for h in hits if h.components["ident"] > 0]
     assert ch2, "a chapter label must reach the nodes under it"
@@ -1159,9 +1019,6 @@ def test_retrieval_inherited_label_is_not_the_owning_level(
             "a container label is never decisive: container numbers repeat"
         )
 
-    # An INHERITED EXACT label: the component value is still 1.0 (the
-    # label's own level), but the node is NOT identified - the level column
-    # says it inherits the label rather than owning it.
     conn = sqlite3.connect(db)
     conn.row_factory = sqlite3.Row
     try:
@@ -1195,9 +1052,6 @@ def test_retrieval_inherited_label_is_not_the_owning_level(
     assert by_id[owner_id].components["ident"] == 1.0, (
         "the section that owns 'sec 1' must score 1.0"
     )
-    # "sec 1" is printed in EVERY chapter of the Civil Code, so it is owned by
-    # many nodes and identifies NONE of them. A label that names twenty
-    # nodes cannot name one provision.
     assert owner_count > 1, (
         "the corpus prints 'SECTION 1' in many chapters, so the label is "
         "ambiguous and must identify no node"
@@ -1217,11 +1071,6 @@ def test_retrieval_inherited_label_is_not_the_owning_level(
             f"{inheritor} only INHERITS 'sec 1' (level 0.5), so it must not "
             f"be the identified node"
         )
-
-
-# ---------------------------------------------------------------------------
-# 9. Product wiring: upload -> build_indexes (architecture.md §2)
-# ---------------------------------------------------------------------------
 
 
 def test_retrieval_indexes_built_on_upload(tmp_path: Path) -> None:

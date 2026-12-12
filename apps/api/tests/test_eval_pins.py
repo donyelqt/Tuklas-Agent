@@ -68,10 +68,6 @@ DEV_FIXTURE_CONFIG = (
 EVAL_CONFIG_SCRIPT = REPO_ROOT / "scripts" / "check_eval_config.py"
 CI_FIXTURE_CONFIG = REPO_ROOT / "scripts" / "fixtures" / "example-run-config.json"
 
-#: The synthetic statute's pages. Eight articles, each about a different
-#: subject, so a weight vector can genuinely reorder them: the articles
-#: are lexically distinguishable and none of them is a near-duplicate of
-#: another.
 _SYNTHETIC_PAGES: list[tuple[str, str]] = [
     (
         "Article 1. Requisites of contracts.",
@@ -176,9 +172,6 @@ def _config(weights: dict[str, float]) -> eval_config.RunConfig:
     return eval_config.load_run_config(payload)
 
 
-#: The five components, and one vector that only moves the STRUCTURAL
-#: channel (hier) and one that only moves the LEXICAL one. The two differ
-#: in which nodes they promote, which is what the F2 test measures.
 _ALL_ON: dict[str, float] = {
     "lex": 1.0,
     "ident": 1.0,
@@ -200,11 +193,6 @@ _HIER_ONLY: dict[str, float] = {
     "ref": 0.0,
     "hier": 1.0,
 }
-
-
-# ---------------------------------------------------------------------------
-# F2 - the pinned weights must reach the scorer
-# ---------------------------------------------------------------------------
 
 
 def test_a_different_weight_vector_changes_the_retrieved_order(corpus: Any) -> None:
@@ -238,9 +226,6 @@ def test_a_different_weight_vector_changes_the_retrieved_order(corpus: Any) -> N
         result = arm.retrieve("What are the requisites of contracts?")
         rankings[name] = list(result.node_ids)
 
-    # The weights changed the order. Not "the top node changed" (the
-    # right answer stays first either way) but the ORDER of the ranking,
-    # which is what a weight vector is supposed to control.
     assert rankings["lex"] != rankings["hier"], rankings
     assert rankings["all"] != rankings["hier"], rankings
 
@@ -263,9 +248,6 @@ def test_the_search_tool_passes_the_weights_through(corpus: Any) -> None:
         weights=_LEX_ONLY,
     )
     assert hits
-    # The clamped weights are what the scorer used. The score of a node
-    # is the weighted sum of its components, so a lex-only vector scores
-    # the top node at its lex value.
     top = hits[0]
     assert top.components
     assert top.score == pytest.approx(
@@ -342,11 +324,6 @@ def test_the_config_id_changes_when_the_weights_change() -> None:
     changed = copy.deepcopy(payload)
     changed["config"]["weights"] = _LEX_ONLY
     assert eval_config.derive_config_id(changed) != first
-
-
-# ---------------------------------------------------------------------------
-# F2b - the bonus flags and the stoplist version must be REAL pins
-# ---------------------------------------------------------------------------
 
 
 def test_the_retrieval_layer_applies_no_bonus() -> None:
@@ -453,7 +430,6 @@ def test_the_config_checker_script_reads_the_code_s_own_state() -> None:
     assert module.STOPLIST_VERSION == stoplist_module.STOPLIST_VERSION
     assert module.APPLIED_BONUS_FLAGS == scoring_module.APPLIED_BONUS_FLAGS
 
-    # And the script REFUSES the same configs the runner refuses.
     for field, value in (
         ("bonus_flags", {"phrase": True, "fuzzy": False}),
         ("stoplist_version", "fts5-english-v2"),
@@ -465,11 +441,6 @@ def test_the_config_checker_script_reads_the_code_s_own_state() -> None:
         runner_violations, _ = eval_config.check_run_config(payload)
         assert script_violations, field
         assert runner_violations, field
-
-
-# ---------------------------------------------------------------------------
-# F3 - citation accuracy must be a MEASUREMENT
-# ---------------------------------------------------------------------------
 
 
 def test_a_citation_pointing_at_an_unrelated_node_scores_zero() -> None:
@@ -553,12 +524,8 @@ def test_the_runner_fails_an_answer_whose_citation_does_not_support_it(
         tokens_out=0,
         tokens_source=None,
     )
-    # The node EXISTS, so the existence half passes; the sentence it
-    # carries is not supported by that node, so the answer fails.
     assert runner._citations_valid(answer, ["node_synth-doc_article_1"]) is False
 
-    # And the supported version passes, so the check discriminates on the
-    # SUPPORT and not on something else.
     supported = AnswerResult(
         answer_markdown=(
             "The requisites of contracts are consent, object, and certainty of the "

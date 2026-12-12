@@ -75,10 +75,6 @@ def compare_pair(
             "max_channel_delta": 255,
         }
     difference = ImageChops.difference(baseline, candidate)
-    # A pixel counts as different when any channel moved by more than
-    # the threshold. Anti-aliasing on the same text on two different
-    # builds is a few units; a changed colour or a moved element is
-    # tens.
     bands = difference.split()
     mask = bands[0].point(lambda v: 255 if v > threshold else 0)
     for band in bands[1:]:
@@ -86,17 +82,9 @@ def compare_pair(
     differing = sum(1 for value in mask.get_flattened_data() if value != 0)
     total = baseline.size[0] * baseline.size[1]
     max_delta = max(max(band.getextrema()) for band in bands)
-    # Split the differing pixels by whether they fall inside a rectangle
-    # the capture measured for an ADDED element. A pixel outside every
-    # such rectangle is a pixel of the surface that was supposed to be
-    # unchanged, and it is a defect whether it is one pixel or ten
-    # thousand.
     outside = differing
     inside = 0
     if rects:
-        # The union of the measured rectangles is a mask of the pixels
-        # the added element owns. The differing pixels inside it are the
-        # mask's pixels the union also covers; the rest are outside.
         union = Image.new("L", baseline.size, 0)
         for left, top, right, bottom in rects.values():
             box = (
@@ -118,9 +106,6 @@ def compare_pair(
         )
         outside = differing - inside
     if differing > 0:
-        # The diff image shows the CHANGED pixels in magenta over a
-        # dimmed copy of the baseline, so a reader can see both what
-        # changed and where.
         highlight = Image.new("RGB", baseline.size, (255, 0, 255))
         dimmed = baseline.point(lambda v: v // 3)
         diff_image = Image.composite(highlight, dimmed, mask.convert("L"))
@@ -138,8 +123,6 @@ def compare_pair(
         "diff_image": diff_path if differing > 0 else None,
     }
     if rects:
-        # Say why the state passed when it did not have a zero diff, so
-        # the report never claims more than it checked.
         result["reason"] = (
             f"{differing} pixels differ, all {inside} of them inside the "
             f"rectangle of the added element; {outside} differ outside it"
@@ -200,9 +183,6 @@ def main() -> int:
             )
         )
 
-    # A state the candidate has and the baseline does not is a state that
-    # was added. It is reported, not failed: the harness compares the
-    # states it was given a baseline for.
     for name in candidate_states:
         if name not in baseline_states:
             results.append(
