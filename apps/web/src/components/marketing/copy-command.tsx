@@ -3,10 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type * as React from "react";
 
-/** Stable hook for browser verification. */
 export const COPY_COMMAND_TEST_ID = "copy-command";
 
-/** How long the confirmation label stays on screen, in ms. */
 const CONFIRM_MS = 1600;
 
 const MONO_META =
@@ -43,8 +41,7 @@ export function CopyCommand({
         setCopied(false);
       }, CONFIRM_MS);
     } catch {
-      // Clipboard refused. Leave the label alone rather than claiming a copy
-      // that did not happen.
+
       setCopied(false);
     }
   }, [clearTimer, command]);
