@@ -36,24 +36,11 @@ EVIDENCE_MIN_TEXT_CHARS = 50
 
 
 def _db_kwarg(state: AgentState) -> dict[str, Any]:
-    """The retrieval db_path override, when the caller pinned one.
-
-    ``retrieval.api`` binds its default db_path at definition time, so a
-    per-run store (tests, the API app factory) must be passed explicitly.
-    """
     path = state.get("_db_path")
     return {"db_path": path} if path else {}
 
 
 def _weights_kwarg(state: AgentState) -> dict[str, Any]:
-    """The pinned retrieval weights, when the caller pinned a weight vector.
-
-    The agent's retrieval must be scored with the SAME weight vector the
-    run recorded, or the answer and the metric would be produced under
-    two different weightings and neither would describe the other. The
-    key is absent when nothing was pinned, so the retrieval layer's
-    defaults apply and the behaviour is unchanged.
-    """
     weights = state.get("_weights")
     return {"weights": dict(weights)} if weights else {}
 
@@ -98,7 +85,6 @@ def _hit_matched(hit: Any) -> bool:
 
 
 def _node_ids(nodes: Any) -> list[str]:
-    """Node ids from a list of node dicts."""
     if not isinstance(nodes, list):
         return []
     out: list[str] = []
