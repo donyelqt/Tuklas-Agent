@@ -1,36 +1,7 @@
 import { architecture } from "@/lib/copy";
 
-/**
- * The compiled graph, drawn as a horizontal pipeline rail.
- *
- * Nine stations in a row, one per compiled graph node, connected by arrows
- * the way an engineer sketches the pipeline on a whiteboard. The main chain
- * runs left to right; the one retry node (broaden_search) sits in the chain
- * where the edge table puts it, and the two edges that skip over a neighbour
- * are routed as brackets above and below the row.
- *
- * Everything here is derived from `architecture.workflow.edges` and
- * `architecture.layerOf` at render time, so the drawing cannot drift from
- * apps/api/agent/graph.py: the station order, the connectors, and which edges
- * are flow vs retry all come from those two tables.
- *
- * No client code: this is a server component with no hooks, so the rail costs
- * no JavaScript on the marketing route. The rail is decorative (aria-hidden);
- * the node descriptions stay accessible in the shared section ledger. Radius 0,
- * no shadows, no em dash or en dash in any rendered string.
- */
-
 type GraphEdge = { from: string; to: string; kind: "flow" | "retry" };
 
-/**
- * Walk the edge table into a station order.
- *
- * The chain starts at the node nothing points at (the plan) and follows flow
- * edges to the end. Where a node also carries a retry edge, the retry target
- * is inserted immediately after its source so the back-edge reads as a side
- * station rather than a jump across the rail. Deterministic and derived, so
- * it tracks graph.py without drift.
- */
 function deriveStationOrder(edges: GraphEdge[]): string[] {
   const flowEdges = edges.filter((e) => e.kind === "flow");
   const retryEdges = edges.filter((e) => e.kind === "retry");
