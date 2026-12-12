@@ -1,22 +1,6 @@
 import type { ReactNode } from "react";
 import { explorer } from "@/lib/explorer-copy";
 
-/**
- * The answer renderer for the markdown the model returned.
- *
- * The renderer is deliberately small: it handles the block forms the
- * generation prompt can produce (headings, paragraphs, bullet lists,
- * ordered lists) and the inline forms (bold, italic, code, and the `[n]`
- * citation markers the prompt asks the model to write). Anything it does
- * not recognise is rendered as text, so a model that returns an unusual
- * shape still shows its content rather than a gap.
- *
- * The citation markers are the load-bearing part: the prompt tells the
- * model to cite an evidence entry by its number alone, so `[1]` in the text
- * is a reference to the first citation of the AskResponse. A marker with
- * no matching citation is left as plain text, because the explorer will
- * not invent a target for it.
- */
 export function AnswerMarkdown({
   text,
   citationTargets,
