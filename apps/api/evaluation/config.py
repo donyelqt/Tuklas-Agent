@@ -78,31 +78,14 @@ class ConfigError(Exception):
 
 
 def canonical_json(value: Any) -> str:
-    """The canonical JSON form used for hashing: sorted keys, no spaces."""
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
 
 
 def config_payload(config: dict[str, Any]) -> dict[str, Any]:
-    """The part of a run config the id is derived over.
-
-    The ``config_id`` key is excluded, because including the id in its own
-    derivation is circular: declaring an id would change it, and the id
-    could never be verified.
-
-    Every OTHER key is included, including any key this module does not
-    itself validate. That is deliberate: the id must change when anything
-    that could affect the run changes, and it must not change when nothing
-    does.
-    """
     return {key: value for key, value in config.items() if key != "config_id"}
 
 
 def derive_config_id(config: dict[str, Any]) -> str:
-    """The deterministic id of a run config.
-
-    The same config always yields the same id, and any change to the
-    config yields a different one.
-    """
     payload = config_payload(config)
     digest = hashlib.sha256(canonical_json(payload).encode("utf-8")).hexdigest()
     return f"cfg_{digest[:CONFIG_ID_LENGTH]}"
@@ -110,7 +93,6 @@ def derive_config_id(config: dict[str, Any]) -> str:
 
 @dataclass(frozen=True)
 class RunConfig:
-    """One validated run config."""
 
     dataset_snapshot: str
     arms: dict[str, dict[str, Any]]
@@ -121,12 +103,10 @@ class RunConfig:
 
     @property
     def model(self) -> str:
-        """The generation model every arm used."""
         return str(self.config["model"])
 
     @property
     def backend(self) -> str:
-        """The generation backend every arm used."""
         return str(self.config["backend"])
 
     @property
@@ -136,31 +116,25 @@ class RunConfig:
 
     @property
     def seed(self) -> int:
-        """The pinned seed."""
         return int(self.config["seed"])
 
     @property
     def judge_prompt_version(self) -> str:
-        """The judge prompt's version."""
         return str(self.config["judge_prompt_version"])
 
     @property
     def code_version(self) -> str:
-        """The code version the run was made with."""
         return str(self.config["code_version"])
 
     @property
     def weights(self) -> dict[str, float]:
-        """The retrieval weights snapshot."""
         return {key: float(value) for key, value in self.config["weights"].items()}
 
     @property
     def fuzzy_threshold(self) -> int:
-        """The shared scorer's fuzzy threshold."""
         return int(self.config["fuzzy_threshold"])
 
     def to_dict(self) -> dict[str, Any]:
-        """The config as the JSON file spells it, with the derived id."""
         payload = dict(self.raw) if self.raw else {
             "dataset_snapshot": self.dataset_snapshot,
             "arms": self.arms,
@@ -172,18 +146,10 @@ class RunConfig:
 
 
 def _is_number(value: Any) -> bool:
-    """True for a real number (and not a bool)."""
     return isinstance(value, int | float) and not isinstance(value, bool)
 
 
 def _as_float(value: Any) -> float | None:
-    """The value as a float, or None when it is not a number.
-
-    The helper exists so the checks can narrow the type without a
-    suppression comment. CONSTRAINTS.md bans ``# type: ignore``, and a
-    narrowing helper is the honest alternative: it says what it does and
-    it does it in one place.
-    """
     if not _is_number(value):
         return None
     return float(value)
@@ -454,12 +420,6 @@ def check_run_config(run: dict[str, Any]) -> tuple[list[str], str]:
 
 
 def load_run_config(payload: dict[str, Any]) -> RunConfig:
-    """A validated :class:`RunConfig` from a parsed JSON config.
-
-    Raises :class:`ConfigError` when the config is invalid. The message
-    lists every violation, so a caller sees all of them at once rather
-    than one per run.
-    """
     violations, config_id = check_run_config(payload)
     if violations:
         raise ConfigError(
