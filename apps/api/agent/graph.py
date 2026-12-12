@@ -98,17 +98,10 @@ class Generator(Protocol):
         *,
         gate_passed: bool,
     ) -> dict[str, Any]:
-        """Return the generation service's answer dict."""
         ...
 
 
 class StubGenerator:
-    """Deterministic, model-free generator.
-
-    Renders each context part as a numbered citation line, so the answer, the
-    citations, and the evidence ids are all derived from the retrieval
-    verdict — no model, no invented facts.
-    """
 
     def generate(
         self,
@@ -224,12 +217,6 @@ def _query_plan_node(state: AgentState) -> AgentState:
 
 
 def _search_node(state: AgentState) -> AgentState:
-    """Search node: one search_nodes call per sub-question.
-
-    The wrapper owns budget accounting and trace logging; this node only
-    orchestrates which queries to run and records which hits came from which
-    sub-question, so the later nodes can expand one branch per sub-question.
-    """
     batches = list(state.get("_hit_batches", []))
     for sub_question in state.get("sub_questions", []):
         if budget_left(state) <= 0:
@@ -243,16 +230,6 @@ def _search_node(state: AgentState) -> AgentState:
 
 
 def _inspect_node(state: AgentState) -> AgentState:
-    """Inspect node: inspect the top candidates of each sub-question.
-
-    An inspected node that cannot contribute evidence (too short to quote, or
-    no page span to cite) is a dead branch: the wrapper records it with
-    relevant=false and the branch id, and it contributes zero evidence nodes.
-
-    The visited-set prevents re-inspect loops: the same node can rank in two
-    sub-questions' batches, and inspecting it twice would spend budget on a
-    branch already known.
-    """
     visited: set[str] = set(state.get("_visited", []))
     for batch in state.get("_hit_batches", []):
         for node_id in batch[:INSPECT_TOP_N]:
@@ -306,18 +283,6 @@ def _expand_or_backtrack_node(state: AgentState) -> AgentState:
 
 
 def _searched_sub_questions(state: AgentState) -> list[str]:
-    """The sub-questions the agent actually searched for.
-
-    ``select_evidence`` evaluates each sub-question against the whole kept set,
-    so a sub-question that was never searched would still collect supporters
-    from the nodes another sub-question found — and the gate would pass for a
-    question the agent never looked up. When the budget truncates the search
-    loop, that turns a partial run into a confident answer.
-
-    Only the sub-questions that were searched are therefore put to the gate.
-    An unsearched sub-question has no supporters, so the gate fails closed for
-    it and the run abstains rather than claiming coverage it does not have.
-    """
     searched = list(state.get("_searched", []))
     if not searched:
         return []
@@ -449,12 +414,6 @@ def _gate_verdict(state: AgentState) -> tuple[bool, list[str]]:
 
 
 def _sufficiency_gate_node(state: AgentState) -> AgentState:
-    """Gate node: decide the route, record it, and return the state.
-
-    The route travels in ``_gate_route`` (a declared channel) because a node
-    must return the state, not the destination name; the conditional edge
-    reads the channel afterwards.
-    """
     sub_questions = state.get("sub_questions", [])
     if not sub_questions:
         state["_gate_passed"] = False
@@ -528,22 +487,10 @@ def _sufficiency_gate_node(state: AgentState) -> AgentState:
 
 
 def _route_after_gate(state: AgentState) -> str:
-    """Conditional edge: read the gate's recorded route."""
     return str(state.get("_gate_route", "build_context"))
 
 
 def _broaden_search_node(state: AgentState) -> AgentState:
-    """Broaden-retry: one stopword-stripped search per sub-question.
-
-    The retry spends from the iteration budget (each search is a budgeted tool
-    call) and never resets the counter.
-
-    The topology's "search again" returns to the search-and-INSPECT cycle, not
-    straight to the evidence selection: a hit that was never inspected has not
-    been read, and the trace must show the read. So this node searches, and
-    the graph routes the result through the inspect node before the evidence
-    is selected.
-    """
     queries = state.get("_broadened_queries", [])
     targets = state.get("_broadened_for", [])
     batches = list(state.get("_hit_batches", []))
@@ -566,7 +513,6 @@ def _broaden_search_node(state: AgentState) -> AgentState:
 
 
 def _build_context_node(state: AgentState) -> AgentState:
-    """Context builder: retrieval owns it; the agent never reorders or trims."""
     state["context"] = build_context(state.get("evidence", {}))
     return state
 
