@@ -2,16 +2,6 @@ import { CaretRight } from "@phosphor-icons/react/ssr";
 import { explorer } from "@/lib/explorer-copy";
 import type { TreeNode } from "./types";
 
-/**
- * The tree pane: the document's Book / Title / Chapter / Article structure.
- *
- * The data is the real response of `GET /v1/documents/{id}/tree?depth=N`
- * (docs/api.md section 2): a root plus its children, each node carrying
- * its type, title, page span and child count. The visual language is the
- * one the marketing route's tree preview already established: hairline
- * rules, a mono node id, a page number, no radius and no shadow.
- */
-
 const FOCUS =
   "focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2";
 const EASE =
