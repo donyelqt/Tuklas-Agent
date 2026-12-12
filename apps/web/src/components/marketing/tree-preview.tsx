@@ -1,20 +1,8 @@
 import type { ReactNode } from "react";
 import { problem } from "@/lib/copy";
 
-/**
- * TreePreview renders the tree pane of the document explorer (PRD F6) from the
- * real response shapes of `GET /v1/documents/{id}/tree?depth=3` (docs/api.md
- * section 2) and `GET /v1/nodes/{id}` (docs/api.md section 3). Every id, type,
- * title and page number below is a field the API returns: the Book IV / Title
- * II / Chapter 1 path with Articles 1318, 1319 and 1320 as siblings, the
- * example the product docs use throughout.
- *
- * Static Server Component (no client directive, state, effects, or handlers); deterministic.
- */
-
 type NodeType = "book" | "title" | "chapter" | "section" | "article";
 
-/** Node entry of `GET /v1/documents/{id}/tree?depth=3` (docs/api.md section 2). */
 interface TreeNode {
   id: string;
   type: NodeType;
@@ -23,11 +11,10 @@ interface TreeNode {
   position: number;
   page_start: number;
   child_count: number;
-  /** Reference label such as `[1]`, required by PRD F6 (PRD F6 cites tree nodes). */
+
   citation?: string;
 }
 
-/** `root` as posted by `POST /v1/documents` as `tree_root`: no page number. */
 interface TreeRoot {
   id: string;
   type: NodeType;
@@ -35,13 +22,11 @@ interface TreeRoot {
   child_count: number;
 }
 
-/** The tree endpoint response: a root plus a flat, depth-ordered node list. */
 interface TreeResponse {
   root: TreeRoot;
   children: TreeNode[];
 }
 
-/** A node once the flat depth-ordered list has been nested under the root. */
 interface NestedNode {
   id: string;
   type: NodeType;
@@ -113,11 +98,6 @@ const TREE_RESPONSE: TreeResponse = {
   ],
 };
 
-/**
- * Nest the flat, depth-ordered `children` list under `root`. The endpoint sends
- * `depth` and `position` rather than `parent_id`, so the parent of an entry is
- * the closest still-open node one level above it.
- */
 function nestTree(response: TreeResponse): NestedNode {
   const root: NestedNode = { ...response.root, nodes: [] };
   const open: NestedNode[] = [root];
@@ -148,10 +128,7 @@ const TREE = nestTree(TREE_RESPONSE);
 function NodeMeta({ node }: { node: NestedNode }): ReactNode {
   return (
     <span className="ml-auto flex shrink-0 items-baseline gap-3">
-      {/* Container query, not a viewport breakpoint. The panel is now a grid
-          column that can be 21rem on a 1440px viewport, where a viewport
-          breakpoint would still show the id and squeeze the node title into
-          an ellipsis. The id yields when the panel itself is too narrow. */}
+      {}
       <span className="hidden truncate font-mono text-[11px] text-ink-7 @md:inline">
         {node.id}
       </span>
