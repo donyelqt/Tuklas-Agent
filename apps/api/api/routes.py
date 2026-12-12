@@ -38,7 +38,6 @@ router = APIRouter(prefix="/v1")
 
 
 def _db_path(request: Request) -> str:
-    """Resolve the SQLite path set by the app factory (defaults to service.DB_PATH)."""
     return getattr(request.app.state, "db_path", None) or service.DB_PATH
 
 
