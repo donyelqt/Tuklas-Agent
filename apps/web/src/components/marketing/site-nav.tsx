@@ -1,14 +1,7 @@
 import { BrandMark } from "@/components/brand/brand-mark";
 import { nav } from "@/lib/copy";
 import { site } from "@/lib/site";
-/**
- * The `/ssr` entry point, not the package root. The root barrel re-exports
- * the CSR components, which build an `IconContext` with `createContext` at
- * module scope. That throws in the React Server Components graph, where
- * `react` resolves to the server build and `createContext` does not exist,
- * and it fails the build during page-data collection. The `/ssr` barrel
- * imports only `SSRBase` and the context-free icon set.
- */
+
 import { List, X } from "@phosphor-icons/react/ssr";
 
 const FOCUS =
