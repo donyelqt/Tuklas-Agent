@@ -48,14 +48,6 @@ def record_ask(
     state: dict[str, Any],
     response: dict[str, Any],
 ) -> str:
-    """Write the ask's trace row and return its id.
-
-    The row carries the run record (model, backend, temperature, seed,
-    prompt version) and the observable facts of the run. A row that cannot
-    be written must not fail the ask: the caller already has the answer,
-    and losing the trace is better than losing the answer. The failure is
-    logged.
-    """
     query_id = _query_id(document_id, question)
     tokens = response.get("tokens", {})
     evidence_ids = response.get("evidence_ids", [])
