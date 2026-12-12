@@ -9,20 +9,6 @@ import { SourceDetail } from "./source-pane";
 import type { AskTurn } from "./turn";
 import type { DocumentSummary, NodeSource } from "./types";
 
-/**
- * The chat view: the explorer's Q&A runtime as a full-screen chat.
- *
- * Same tool as `answer-pane.tsx` — streamed steps, refusal, cited answer,
- * metrics and disclaimer all render through `answer-body.tsx`, so one run
- * reads the same in both views. Chat distinguishes itself by:
- * 1. a TRANSCRIPT list — previous turns stay while the next is asked;
- *    the explorer shows only the latest.
- * 2. inline source on citation click — the chat has no source pane.
- * 3. a docked question input that clears on send.
- *
- * Document-scoped: `streamAsk` requires a `document_id`, so the chat asks
- * about the active document and the selector stays visible.
- */
 export function ChatView({
   documentId,
   documents,
@@ -46,16 +32,11 @@ export function ChatView({
   sourceLoading: boolean;
   sourceError: string | null;
 }) {
-  // The chat owns its question field. The explorer's field keeps the
-  // question after a run, because there it is the one place the question
-  // is written down; a shared field would let the chat's clear-on-send
-  // erase the explorer's record.
+
   const [question, setQuestion] = useState("");
   const canAsk = documentId !== "" && question.trim().length > 0;
   const transcriptEnd = useRef<HTMLDivElement | null>(null);
 
-  // A new turn scrolls into view, because a transcript that leaves the
-  // newest exchange below the fold reads as a chat that dropped it.
   useEffect(() => {
     transcriptEnd.current?.scrollIntoView({ block: "end" });
   }, [turns.length]);
@@ -160,12 +141,7 @@ export function ChatView({
         )}
       </div>
 
-      {/*
-        The cited source, inline. The chat has no source pane beside it, so
-        the node a citation points at is shown here instead. It is the same
-        node the explorer's source pane shows, fetched by the same call, so
-        the two views cannot disagree about what a citation refers to.
-      */}
+      {}
       {source !== null || sourceLoading || sourceError !== null ? (
         <section
           aria-labelledby="chat-source-heading"
@@ -197,12 +173,7 @@ export function ChatView({
         </section>
       ) : null}
 
-      {/*
-        The persistent disclaimer. It sits outside the scroll container on
-        purpose, for the same legal reason as in the answer pane: it must
-        be there before a question has been asked, and it must not scroll
-        away with the transcript.
-      */}
+      {}
       <div
         role="note"
         className="flex items-start gap-2 border-t border-rule-strong bg-ink-2 px-4 py-3"
@@ -220,8 +191,7 @@ export function ChatView({
         onSubmit={(event) => {
           event.preventDefault();
           if (canAsk && !asking) {
-            // The question goes onto the transcript, so the field clears:
-            // a chat that keeps the question in the box asks it twice.
+
             onAsk(question.trim());
             setQuestion("");
           }
