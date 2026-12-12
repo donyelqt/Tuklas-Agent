@@ -118,7 +118,6 @@ def _fitz() -> ModuleType:
 
 
 def _write_pdf(path: Path) -> None:
-    """The synthetic statute: one page per article, a heading and a body."""
     fitz = _fitz()
     doc = fitz.open()
     for heading, body in _SYNTHETIC_PAGES:
@@ -132,7 +131,6 @@ def _write_pdf(path: Path) -> None:
 
 @pytest.fixture(scope="module")
 def corpus(tmp_path_factory: pytest.TempPathFactory) -> Any:
-    """A synthetic document, ingested, indexed, and ready to query."""
     import shutil
 
     from apps.api.ingestion.service import ingest_pdf
@@ -164,7 +162,6 @@ def corpus(tmp_path_factory: pytest.TempPathFactory) -> Any:
 
 
 def _config(weights: dict[str, float]) -> eval_config.RunConfig:
-    """The fixture run config, with the given weights, validated."""
     payload = json.loads(FIXTURE_CONFIG.read_text(encoding="utf-8"))
     payload.pop("config_id", None)
     payload["config"]["weights"] = weights
@@ -231,13 +228,6 @@ def test_a_different_weight_vector_changes_the_retrieved_order(corpus: Any) -> N
 
 
 def test_the_search_tool_passes_the_weights_through(corpus: Any) -> None:
-    """``search_nodes`` scores with the weights it was handed.
-
-    The seam the run depends on: the retrieval API hands the weight
-    vector to the scorer, and the scorer clamps it rather than ignoring
-    it. Before the fix the parameter did not exist, so a caller that
-    pinned weights had nowhere to put them.
-    """
     from apps.api.retrieval.api import search_nodes
 
     hits = search_nodes(
@@ -312,12 +302,6 @@ def test_the_recorded_snapshot_is_the_one_that_was_applied(corpus: Any) -> None:
 
 
 def test_the_config_id_changes_when_the_weights_change() -> None:
-    """Two weight vectors are two run identities.
-
-    The point of the id is that "the same config" is checkable. If the
-    weights did not reach the scorer, two ids would describe one run, and
-    the id would be a label rather than an identity.
-    """
     payload = json.loads(FIXTURE_CONFIG.read_text(encoding="utf-8"))
     payload.pop("config_id", None)
     first = eval_config.derive_config_id(payload)
@@ -407,17 +391,6 @@ def test_the_committed_fixtures_pin_the_state_the_code_has() -> None:
 
 
 def test_the_config_checker_script_reads_the_code_s_own_state() -> None:
-    """The CI gate and the runner agree on the pins, because both read
-    the code.
-
-    The gate (``scripts/check_eval_config.py``) is a SEPARATE
-    implementation of the config rules from the runner's
-    (``apps/api/evaluation/config.py``), and the two must not drift. The
-    script used to declare its own copy of every rule; the two pins that
-    describe the CODE's state are read from the code instead, so a
-    change to the retrieval layer's applied bonuses or to the stoplist's
-    version cannot leave the gate accepting a config the runner refuses.
-    """
     import importlib.util
 
     spec = importlib.util.spec_from_file_location(
@@ -465,13 +438,6 @@ def test_a_citation_pointing_at_an_unrelated_node_scores_zero() -> None:
 
 
 def test_the_answer_is_split_into_marker_sentence_pairs() -> None:
-    """A sentence with no marker is not a citation claim.
-
-    The check is about the sentences that CITE something. A sentence with
-    no marker asserts nothing about any node, so there is nothing for the
-    support check to fail, and a sentence that carries no marker must not
-    be turned into one.
-    """
     markdown = (
         "The requisites of contracts are consent and object [1]. "
         "This sentence cites nothing at all. "
@@ -488,14 +454,6 @@ def test_the_answer_is_split_into_marker_sentence_pairs() -> None:
 def test_the_runner_fails_an_answer_whose_citation_does_not_support_it(
     corpus: Any,
 ) -> None:
-    """The RUNNER's check fails, not only the scorer's helper.
-
-    The helper is where the rule lives, but the metric is computed on the
-    runner's verdict, so the runner's verdict is what has to fail. The
-    answer here cites a node that exists (so the old existence check
-    passed) and says something the node does not support (so the support
-    check fails).
-    """
     from apps.api.evaluation.arms import AnswerResult
     from apps.api.evaluation.runner import Runner
 
@@ -546,11 +504,6 @@ def test_the_runner_fails_an_answer_whose_citation_does_not_support_it(
 
 
 def test_a_dangling_citation_still_fails(corpus: Any) -> None:
-    """A citation to a node the store does not have fails the answer.
-
-    The existence half of the check is not dropped by the support check:
-    both halves of the spec's definition have to hold.
-    """
     from apps.api.evaluation.arms import AnswerResult
     from apps.api.evaluation.runner import Runner
 
