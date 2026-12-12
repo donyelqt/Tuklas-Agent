@@ -43,7 +43,6 @@ ARTICLE_3 = verification.EvidenceNode(
 
 
 def test_numeric_mentions_reads_spelled_durations() -> None:
-    """The Civil Code spells its numbers, and both words are read."""
     mentions = verification.numeric_mentions("after fifteen days")
     assert [(mention.value, mention.unit) for mention in mentions] == [(15.0, "day")]
     assert verification.numeric_mentions("one year after publication")[0].value == 1.0
@@ -58,13 +57,11 @@ def test_numeric_mentions_dedupes_the_parenthetical_duplicate() -> None:
 
 
 def test_numeric_mentions_ignores_article_numbers_and_footnotes() -> None:
-    """A number with no unit is an identifier, not a quantity."""
     assert verification.numeric_mentions("Article 1318 provides the rule. (2)") == []
     assert verification.numeric_mentions("Sections 1, 2 and 3 apply. (1a)") == []
 
 
 def test_numeric_mentions_reads_scales_percent_and_currency() -> None:
-    """A scale word multiplies, and percent and currency carry their own unit."""
     spelled = verification.numeric_mentions("fifty thousand pesos")[0]
     assert (spelled.value, spelled.unit, spelled.scale) == (50000.0, "peso", 1)
     money = verification.numeric_mentions("$1,257,850")[0]
@@ -76,47 +73,39 @@ def test_numeric_mentions_reads_scales_percent_and_currency() -> None:
 
 
 def test_numeric_mismatch_on_a_different_value() -> None:
-    """The node states the same unit with a different number."""
     node = "Laws shall take effect after thirty days following publication."
     assert verification.numeric_consistency("within 15 days", node) == (1, 1)
 
 
 def test_numeric_match_on_the_same_value() -> None:
-    """The spelled form and the digit form are the same quantity."""
     assert verification.numeric_consistency("within fifteen (15) days", ARTICLE_2.text) == (1, 0)
 
 
 def test_numeric_mismatch_on_a_different_scale() -> None:
-    """The same number under a different scale is a different amount."""
     node = "A fine of two thousand pesos is imposed."
     assert verification.numeric_consistency("a fine of 2 million pesos", node) == (1, 1)
 
 
 def test_numeric_cross_unit_duration_mismatch() -> None:
-    """A duration is compared within the family, so a year is not fifteen days."""
     assert verification.numeric_consistency("one year", ARTICLE_2.text) == (1, 0)
     assert verification.numeric_consistency("one year", "after fifteen days") == (1, 1)
 
 
 def test_numeric_check_is_undecided_without_a_node_quantity() -> None:
-    """A node that states no quantity cannot contradict one."""
     assert verification.numeric_consistency("within 15 days", ARTICLE_3.text) == (0, 0)
 
 
 def test_numeric_unsupported_flags_a_family_the_node_never_states() -> None:
-    """The node speaks of durations and never mentions the sentence's unit."""
     node = "Laws shall take effect after thirty days following publication."
     assert verification.numeric_unsupported("within fifteen hours", node) == (1, 1)
 
 
 def test_numeric_unsupported_is_silent_when_the_node_states_that_family() -> None:
-    """A family the node states is the numeric check's, whatever the value."""
     assert verification.numeric_unsupported("within fifteen days", ARTICLE_2.text) == (0, 0)
     assert verification.numeric_unsupported("within thirty days", ARTICLE_2.text) == (0, 0)
 
 
 def test_numeric_unsupported_is_silent_without_a_shared_class() -> None:
-    """Different classes: the node is off-subject, which is the support check's job."""
     assert verification.numeric_unsupported(
         "a fine of 5000 pesos is imposed.", "The interest rate is twenty percent."
     ) == (0, 0)
@@ -126,12 +115,10 @@ def test_numeric_unsupported_is_silent_without_a_shared_class() -> None:
 
 
 def test_numeric_unsupported_is_silent_when_the_node_states_no_quantity() -> None:
-    """A node that states nothing cannot be shown to discuss the class."""
     assert verification.numeric_unsupported("within fifteen hours", ARTICLE_3.text) == (0, 0)
 
 
 def test_claim_records_a_quantity_the_node_cannot_back() -> None:
-    """The invented quantity reaches the claim record and fails its consistency."""
     node = verification.EvidenceNode(
         node_id="n",
         title="Article 2.",
@@ -147,7 +134,6 @@ def test_claim_records_a_quantity_the_node_cannot_back() -> None:
 
 
 def test_invented_quantity_fails_the_gate() -> None:
-    """The claim's wording is the node's, and one of its numbers is not."""
     node = verification.EvidenceNode(
         node_id="n",
         title="Article 2.",
@@ -167,7 +153,6 @@ def test_invented_quantity_fails_the_gate() -> None:
 
 
 def test_verification_version_is_v3() -> None:
-    """A new rule is a different rule set, so the version travels with it."""
     assert verification.VERIFICATION_VERSION == "verification-v3"
 
 
@@ -180,12 +165,10 @@ def test_article_mismatch_when_the_cited_node_is_another_article() -> None:
 
 
 def test_article_match_for_the_node_the_sentence_names() -> None:
-    """The sentence names the node's own article."""
     assert verification.article_consistency("Article 2 takes effect.", ARTICLE_2) == (1, 0)
 
 
 def test_article_check_passes_for_every_article_a_cross_reference_names() -> None:
-    """A cross-reference sentence names both articles it cites."""
     node = verification.EvidenceNode(
         node_id="n", title="Article 1475. The parties may fix the price.", text=""
     )
@@ -194,14 +177,12 @@ def test_article_check_passes_for_every_article_a_cross_reference_names() -> Non
 
 
 def test_article_check_is_undecided_without_a_name_on_either_side() -> None:
-    """No article named, or no article heading on the node: nothing to decide."""
     assert verification.article_consistency("It provides the rule.", ARTICLE_2) == (0, 0)
     chapter = verification.EvidenceNode(node_id="n", title="BOOK I", text="BOOK I PERSONS")
     assert verification.article_consistency("Article 2 provides the rule.", chapter) == (0, 0)
 
 
 def test_polarity_mismatch_on_a_near_identical_opposite_sentence() -> None:
-    """The negation changes the proposition, and the sentences otherwise agree."""
     node = "The debtor shall be liable for damages."
     assert verification.polarity_consistency(
         "The debtor shall not be liable for damages.", node
@@ -209,14 +190,12 @@ def test_polarity_mismatch_on_a_near_identical_opposite_sentence() -> None:
 
 
 def test_polarity_is_undecided_when_the_sentences_are_different() -> None:
-    """A negation in an unrelated sentence says nothing about the node."""
     assert verification.polarity_consistency(
         "The debtor shall not be liable for damages.", ARTICLE_2.text
     ) == (0, 0)
 
 
 def test_is_negated_reads_contractions_and_plain_negations() -> None:
-    """The token set covers "shall not", "no one" and the contraction stems."""
     assert verification.is_negated("The debtor shall not be liable.")
     assert verification.is_negated("Ignorance of the law excuses no one.")
     assert verification.is_negated("The rule doesn't apply.")
@@ -228,7 +207,6 @@ def _cited(number: int, node: verification.EvidenceNode) -> dict[str, object]:
 
 
 def test_verified_answer_with_a_supported_cited_claim() -> None:
-    """A claim the node contains, with its marker, passes every check."""
     outcome = verification.verify_answer(
         answerable=True,
         insufficient=False,
@@ -243,7 +221,6 @@ def test_verified_answer_with_a_supported_cited_claim() -> None:
 
 
 def test_uncited_claim_fails_the_gate() -> None:
-    """A factual sentence with no marker is an unattributed claim."""
     outcome = verification.verify_answer(
         answerable=True,
         insufficient=False,
@@ -259,7 +236,6 @@ def test_uncited_claim_fails_the_gate() -> None:
 
 
 def test_wrong_quantity_fails_the_gate_even_when_the_words_match() -> None:
-    """The claim's wording is in the node, and its number is not."""
     node = verification.EvidenceNode(
         node_id="n",
         title="Article 2.",
@@ -278,7 +254,6 @@ def test_wrong_quantity_fails_the_gate_even_when_the_words_match() -> None:
 
 
 def test_wrong_article_fails_the_gate_even_when_the_prose_matches() -> None:
-    """The prose is the node's, and the article number the answer names is not."""
     node = verification.EvidenceNode(
         node_id="n",
         title="Article 1319. Contracts are perfected by consent.",
@@ -296,7 +271,6 @@ def test_wrong_article_fails_the_gate_even_when_the_prose_matches() -> None:
 
 
 def test_refusal_passes_only_without_citations() -> None:
-    """An unanswerable row passes as a citation-free refusal, and only that."""
     refusal = "The documents do not contain enough information to answer this question."
     clean = verification.verify_answer(
         answerable=False,
@@ -317,7 +291,6 @@ def test_refusal_passes_only_without_citations() -> None:
 
 
 def test_answerable_answer_without_citations_fails_the_gate() -> None:
-    """A non-refusal with no citation is not a verified answer."""
     outcome = verification.verify_answer(
         answerable=True,
         insufficient=False,
@@ -330,7 +303,6 @@ def test_answerable_answer_without_citations_fails_the_gate() -> None:
 
 
 def test_gold_overlap_is_reported_beside_the_gate() -> None:
-    """Gold recall and precision are reported, and they do not change the gate."""
     outcome = verification.verify_answer(
         answerable=True,
         insufficient=False,
@@ -346,7 +318,6 @@ def test_gold_overlap_is_reported_beside_the_gate() -> None:
 
 
 def test_repeated_sentence_is_checked_once() -> None:
-    """A sentence the model repeated is one claim stated twice."""
     outcome = verification.verify_answer(
         answerable=True,
         insufficient=False,
@@ -361,7 +332,6 @@ def test_repeated_sentence_is_checked_once() -> None:
 
 
 def test_verify_claim_without_a_cited_node_is_unsupported() -> None:
-    """A dangling marker names no node, so nothing can support it."""
     claim = verification.verify_claim(9, "Laws take effect after fifteen days.", None)
     assert not claim.supported
     assert not claim.consistent
@@ -369,7 +339,6 @@ def test_verify_claim_without_a_cited_node_is_unsupported() -> None:
 
 
 def test_to_record_carries_the_version_and_the_counts() -> None:
-    """The stored record is the flat shape the run columns name."""
     outcome = verification.verify_answer(
         answerable=True,
         insufficient=False,
@@ -420,13 +389,11 @@ def test_to_record_carries_the_version_and_the_counts() -> None:
 
 
 def test_verification_is_arm_blind() -> None:
-    """The verification cannot see which arm produced the answer."""
     parameters = inspect.signature(verification.verify_answer).parameters
     assert "arm" not in parameters
 
 
 def test_cross_node_contradiction_fails_the_gate() -> None:
-    """Two claims state different values in the same unit family."""
     node_a = verification.EvidenceNode(
         node_id="node_a",
         title="Article 2.",
@@ -451,7 +418,6 @@ def test_cross_node_contradiction_fails_the_gate() -> None:
 
 
 def test_cross_node_consistency_is_undecided_with_one_claim() -> None:
-    """A family with a quantity in only one claim cannot contradict itself."""
     outcome = verification.verify_answer(
         answerable=True,
         insufficient=False,
@@ -464,7 +430,6 @@ def test_cross_node_consistency_is_undecided_with_one_claim() -> None:
 
 
 def test_unreferenced_citation_fails_the_gate() -> None:
-    """A cited node no claim references is counted as unreferenced."""
     node_a = verification.EvidenceNode(
         node_id="node_a",
         title="Article 2.",
@@ -488,7 +453,6 @@ def test_unreferenced_citation_fails_the_gate() -> None:
 
 
 def test_cited_node_referenced_by_a_claim_is_not_unreferenced() -> None:
-    """A node referenced by at least one claim is not unreferenced."""
     node_a = verification.EvidenceNode(
         node_id="node_a",
         title="Article 2.",
@@ -513,7 +477,6 @@ def test_cited_node_referenced_by_a_claim_is_not_unreferenced() -> None:
 
 
 def test_semantic_uncertainty_is_true_when_a_check_is_undecided() -> None:
-    """A claim the checks cannot decide sets the flag."""
     outcome = verification.verify_answer(
         answerable=True,
         insufficient=False,
@@ -526,7 +489,6 @@ def test_semantic_uncertainty_is_true_when_a_check_is_undecided() -> None:
 
 
 def test_semantic_uncertainty_is_false_when_every_check_is_decided() -> None:
-    """Every check decided, no mismatch: the flag is false."""
     outcome = verification.verify_answer(
         answerable=True,
         insufficient=False,
@@ -539,7 +501,6 @@ def test_semantic_uncertainty_is_false_when_every_check_is_decided() -> None:
 
 
 def test_dataclasses_are_frozen() -> None:
-    """The verification records are immutable."""
     import dataclasses
 
     assert dataclasses.is_dataclass(verification.ClaimVerification)
@@ -566,7 +527,6 @@ def test_dataclasses_are_frozen() -> None:
 
 
 def _verification_record() -> dict[str, object]:
-    """One flat record, of the shape ``AnswerVerification.to_record`` yields."""
     return verification.verify_answer(
         answerable=True,
         insufficient=False,
@@ -578,7 +538,6 @@ def _verification_record() -> dict[str, object]:
 
 
 def _row(record: dict[str, object] | None) -> RetrievalRun:
-    """One ``retrieval_runs`` row, with or without a verification record."""
     return RetrievalRun(
         evaluation_id="eval_test",
         question_id="q001",
@@ -595,12 +554,6 @@ def _row(record: dict[str, object] | None) -> RetrievalRun:
 
 
 def _write(db_path: str, rows: list[RetrievalRun]) -> None:
-    """Write a run row and its per-question rows, as the runner does.
-
-    ``write_evaluation`` writes both in one transaction; without the run
-    row, ``load_evaluation`` returns ``None``, so the rows would not be
-    joinable to the evaluation they belong to.
-    """
     write_evaluation(
         db_path,
         EvaluationRun(
@@ -648,12 +601,6 @@ def test_verification_record_is_stored_and_read_back(tmp_path: Path) -> None:
 
 
 def test_verification_column_is_nullable(tmp_path: Path) -> None:
-    """A row produced before this slice reads back as None, not an empty record.
-
-    The column is added by ``_ensure_verification_column`` on the first
-    write, so a store whose rows all predate the wiring still accepts one
-    and the NULL is the honest fact: no verification was recorded for it.
-    """
     db_path = str(tmp_path / "eval.sqlite")
     _write(db_path, [_row(None)])
 
