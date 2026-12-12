@@ -83,7 +83,6 @@ def _web_disclaimer() -> str:
 
 
 def _closed_port() -> int:
-    """An ephemeral TCP port that nothing listens on (a dead backend)."""
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
         probe.bind(("127.0.0.1", 0))
         port = int(probe.getsockname()[1])
@@ -91,13 +90,6 @@ def _closed_port() -> int:
 
 
 def _code_strings(path: Path) -> list[str]:
-    """Every string literal in a module EXCEPT its docstrings.
-
-    Docstrings describe the contract; they do not ENCODE it. A second copy
-    of the advice phrases in executable code is a drift risk, in prose it is
-    a comment. Parsing the AST keeps the check about behaviour, not about
-    how the module happens to be written.
-    """
     tree = ast.parse(path.read_text(encoding="utf-8"))
     docstring_nodes: set[int] = set()
     for node in ast.walk(tree):
@@ -122,12 +114,6 @@ def _code_strings(path: Path) -> list[str]:
 
 
 def _reads_the_blocklist(path: Path) -> bool:
-    """True when the module reads the advice oracle (the blocklist module).
-
-    Any import from the blocklist counts: ``ADVICE_PHRASES``,
-    ``contains_advice``, ``find_advice``, or the module itself. The point is
-    that the phrases are read from ONE place, not re-typed.
-    """
     tree = ast.parse(path.read_text(encoding="utf-8"))
     for node in ast.walk(tree):
         if (
@@ -144,20 +130,12 @@ def _reads_the_blocklist(path: Path) -> bool:
 
 
 def _result_type() -> type[GenerationResult]:
-    """The recorded result type, imported at call time so the module can be absent."""
     from apps.api.generation.interface import GenerationResult as _Result
 
     return _Result
 
 
 class _FakeLLM:
-    """A local stand-in for LLMInterface: no network, no model, no stubbing out.
-
-    Exposes the same surface the service reads — ``generate()`` /
-    ``generate_stream()`` plus the recorded ``model`` / ``backend`` /
-    ``temperature`` / ``seed`` — so the service can be exercised without a
-    live backend.
-    """
 
     def __init__(
         self,
@@ -185,7 +163,6 @@ class _FakeLLM:
         stop: list[str] | None = None,
         max_tokens: int | None = None,
     ) -> GenerationResult:
-        """Return the canned answer as a recorded GenerationResult."""
         result_cls = _result_type()
 
         self.prompts.append(prompt)
@@ -205,7 +182,6 @@ class _FakeLLM:
         stop: list[str] | None = None,
         max_tokens: int | None = None,
     ) -> Iterator[str]:
-        """Yield the canned answer in word-sized chunks."""
         result_cls = _result_type()
 
         self.prompts.append(prompt)
@@ -223,7 +199,6 @@ class _FakeLLM:
 
 
 def _long_body(marker: str) -> str:
-    """A passage far longer than any plausible prompt budget."""
     unit = (
         "The obligation to pay the price arises upon demand of the seller, and "
         "failure to comply entitles the seller to rescind the sale. "
@@ -263,7 +238,6 @@ def _context() -> dict[str, Any]:
 
 
 def _evidence() -> dict[str, Any]:
-    """A select_evidence-shaped payload, as retrieval.api.select_evidence returns it."""
     return {
         "kept": [
             {
@@ -322,7 +296,6 @@ def _evidence() -> dict[str, Any]:
 
 
 def _contains_any(text: str, alternatives: tuple[str, ...]) -> bool:
-    """True when the lower-cased text carries at least one alternative phrase."""
     lowered = text.lower()
     return any(alternative in lowered for alternative in alternatives)
 
@@ -432,14 +405,6 @@ def test_generation_prompt_states_the_constraints() -> None:
 
 
 def test_generation_blocklist_trips_on_the_four_phrases() -> None:
-    """The oracle rejects the four advice phrases, case- and punctuation-blind.
-
-    CONSTRAINTS.md: no legal-advice language in prompts/UI. The oracle is
-    case-insensitive and must survive surrounding punctuation and quoting,
-    because a model wraps advice in quotation marks and trailing periods.
-    Ordinary legal prose must NOT trip it — a blocklist that fires on statute
-    wording would refuse every answer.
-    """
     try:
         from apps.api.generation.blocklist import contains_advice, find_advice
     except ImportError as exc:  # pragma: no cover - the RED phase
@@ -487,13 +452,6 @@ def test_generation_blocklist_trips_on_the_four_phrases() -> None:
 
 
 def test_generation_blocklist_catches_the_plural_and_the_contraction() -> None:
-    """The oracle must not have a hole where the advice slips through.
-
-    "your case" and "your cases" are the same advice, and "you shouldn't" and
-    "you shouldnt" are the same advice. A whole-word boundary that requires a
-    word/non-word transition let both through, and an advice-bearing answer
-    would have shipped with citations intact.
-    """
     from apps.api.generation.blocklist import contains_advice
 
     for text in (
@@ -913,12 +871,6 @@ def test_generation_stream_yields_the_providers_deltas() -> None:
 
 @pytest.fixture(scope="module")
 def civil_code(tmp_path_factory: pytest.TempPathFactory) -> Any:
-    """The real Civil Code, ingested once, for the tests that need a store.
-
-    The house pattern (apps/api/tests/test_retrieval.py, test_agent.py): ingest
-    the corpus into a tmp database, build the per-document indexes, and point
-    the runtime lex path at this module's index root.
-    """
     import os as _os
 
     from apps.api.ingestion.service import ingest_pdf
@@ -1000,12 +952,6 @@ def test_generation_ask_trace_records_the_run(
 
 
 def test_generation_the_real_generator_is_the_default() -> None:
-    """The ask surface defaults to the REAL local LLM, not the stub.
-
-    The model-free stub applies no advice oracle and no refusal path, so a
-    request answered through it would bypass the safety machinery the
-    generation layer exists to provide. The stub is explicit opt-in.
-    """
     from apps.api.agent import ask as ask_module
     from apps.api.agent import graph as graph_module
     from apps.api.generation.config import generator_from_env
@@ -1149,12 +1095,6 @@ def test_generation_never_degrades_to_a_fake_answer() -> None:
     reason="live local LLM test: set TUKLAS_LIVE_LLM=1 to run it",
 )
 def test_generation_real_model_answers() -> None:
-    """Against the running local ollama: a real answer and positive token counts.
-
-    This proves the wiring to a real local backend rather than a mock. It is
-    opt-in because the first call to a model has a cold start of tens of
-    seconds; the fast suite must stay fast.
-    """
     try:
         from apps.api.generation.interface import LLMInterface
     except ImportError as exc:  # pragma: no cover - the RED phase
