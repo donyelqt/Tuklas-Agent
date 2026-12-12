@@ -36,12 +36,6 @@ SELF_COMPARISON_CONTAINED = 23
 
 
 def _flat(text: str) -> str:
-    """The report text with runs of whitespace collapsed.
-
-    The report wraps its notes on word boundaries, so a phrase in a note can
-    carry a newline in the middle of it. Assertions about a note's numbers
-    are about the words, not about where the wrap fell.
-    """
     return " ".join(text.split())
 
 
@@ -85,7 +79,6 @@ def test_the_header_is_the_rendered_splits_own_effective_n() -> None:
 
 
 def _render(*, dev: bool) -> str:
-    """The report for one split, using the call site's own overlap and n."""
     split_name = "dev" if dev else "test"
     dataset = dataset_module.load_split(run_eval.DATASET_DIR, split_name)
     return eval_report.render_report(
