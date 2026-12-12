@@ -1,6 +1,5 @@
 import { pipeline } from "@/lib/copy";
 
-/** Seven-step ledger: one band background, rules between rows, no cards. */
 export function Pipeline(): React.JSX.Element {
   return (
     <section
