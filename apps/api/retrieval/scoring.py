@@ -33,7 +33,6 @@ from apps.api.retrieval import normalizer
 from apps.api.retrieval.index import INDEX_ROOT
 from rank_bm25 import BM25Okapi
 
-#: Tunable weight defaults (retrieval.md §3: "all weights 1.0").
 WEIGHT_DEFAULTS: dict[str, float] = {
     "lex": 1.0,
     "ident": 1.0,
@@ -41,51 +40,27 @@ WEIGHT_DEFAULTS: dict[str, float] = {
     "ref": 1.0,
     "hier": 1.0,
 }
-#: The ONLY bonuses this layer applies. retrieval.md §3 names phrase/fuzzy
-#: bonuses and says they are off by default; the §3 formula has exactly five
-#: terms, and this module implements neither. A config claiming one would
-#: record what was ASKED for, not what was APPLIED — the failure this
-#: constant prevents by giving the truth a single checkable source.
 
 APPLIED_BONUS_FLAGS: dict[str, bool] = {
     "phrase": False,
     "fuzzy": False,
 }
 
-#: Component names, canonical order for the components dict.
 COMPONENTS: tuple[str, ...] = ("lex", "ident", "title", "ref", "hier")
 
-#: Legal weight range, inclusive (retrieval.md §3: "weights ∈ [0,2]").
 _WEIGHT_MIN = 0.0
 _WEIGHT_MAX = 2.0
 
-#: FTS5 column weights: (node_id UNINDEXED, title, text) — text only. The
-#: title column is weighted 0 so the FTS5 candidate MATCH prefilter never
-#: ranks on it; the lex score itself comes from the persisted per-document
-#: rank-bm25 model (see _lex_scores). NOTE this is NOT the section 3
-#: disjointness rule: that rule is enforced on the QUERY side (identifier
-#: tokens are stripped from the lex and title inputs), and a heading's
-#: ordinary words are lexical surface as well because the parser stores the
-#: heading line at the start of a node's body text (ADR-007).
 _FTS_WEIGHTS = "0.0, 0.0, 1.0"
 
-#: Cache of loaded per-document BM25 models, keyed by (bm25.json abs path,
-#: mtime). Bounded by the number of distinct indexed documents touched this
-#: process; no eviction needed for v1 because each entry is small (term-freq
-#: dicts for one document's corpus) and document indexes are rebuilt rarely,
-#: with the mtime key invalidating stale entries on rebuild.
 _BM25_CACHE: dict[tuple[str, float], tuple[BM25Okapi, list[str], LexPathInfo]] = {}
 
-#: How many top-lex nodes seed the pass-2 ref walk / hier sibling set.
 _LEX_TOP_FOR_REF = 5
 _LEX_TOP_FOR_HIER = 3
 
-#: Unicode word token for title/heading Jaccard and BM25 query tokenization.
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
 
 
-#: Version tag of the BM25 tokenizer; persisted in bm25.json so stale
-#: pre-fold artifacts are detectable at load time.
 _TOKENIZER_VERSION = "fold-alnum-v2"
 
 
@@ -108,18 +83,10 @@ class LexPathInfo:
     artifact_sha256_16: str | None = None
 
 
-#: The lex path where the document's persisted rank-bm25 model
-#: (data/indexes/{doc_id}/bm25.json) produced the scores.
 LEX_PATH_PER_DOCUMENT_BM25 = "per-document-bm25"
 
-#: The lex path where no usable artifact was found (absent, or stale
-#: tokenizer) and scores came from FTS5's bm25() over the MATCH prefilter.
-#: FTS5's N/avgdl are TABLE-GLOBAL, so this path drifts on ingest;
-#: reproducibility holds only until the next ingest.
 LEX_PATH_FTS5_FALLBACK = "fts5-fallback"
 
-#: The info for the fallback path; a module constant because the path
-#: carries no per-artifact facts.
 LEX_PATH_FTS5_FALLBACK_INFO = LexPathInfo(path=LEX_PATH_FTS5_FALLBACK)
 
 
@@ -152,21 +119,8 @@ class ScoredNode:
     page_start: int | None
     depth: int = 0
     position: int = 0
-    #: True when the document's parse_confidence < 0.5 (retrieval.md §6). Day 3
-    #: trace needs this flag from retrieval; it is computed in score_nodes and
-    #: carried here so search_nodes results surface it for free.
     fallback: bool = False
-    #: True when this node is the one the query IDENTIFIES: it uniquely owns an
-    #: exact label (article/section) the query names. Not a component and not
-    #: part of the score — it is a fact about the query, and it decides the
-    #: ORDER (see ``_rank_key``). The components dict stays frozen at the five
-    #: §3 components; a sixth would change the published component contract.
     identified: bool = False
-    #: The lex path info of the ``score_nodes`` call that produced this
-    #: node's scores — which lex source the layer actually used. Every
-    #: node of one call carries the SAME info; it is a property of the
-    #: CALL, duplicated onto the nodes so it reaches the caller without
-    #: a second channel.
     lex_path: LexPathInfo = LEX_PATH_FTS5_FALLBACK_INFO
 
 
@@ -322,7 +276,6 @@ def _load_doc_bm25(doc_id: str) -> tuple[BM25Okapi, list[str], LexPathInfo] | No
     content = path.read_bytes()
     payload = json.loads(content.decode("utf-8"))
     if payload.get("tokenizer") != _TOKENIZER_VERSION:
-        # Stale artifact (pre-fold term_freqs); fall back to the FTS5 path.
         return None
     corpus_tokens: list[list[str]] = []
     for term_freqs in payload["term_freqs"]:
@@ -373,7 +326,6 @@ def _lex_scores(
     candidates = set(candidate_ids)
     loaded = _load_doc_bm25(doc_id)
     if loaded is not None:
-        # Per-document runtime-truth model: deterministic per (doc, query).
         model, doc_ids, info = loaded
         raw_scores = model.get_scores(tokens)
         raw = {
@@ -382,10 +334,6 @@ def _lex_scores(
             if nid in candidates
         }
         return _min_max(raw, candidates), info
-    # Fallback for legacy DBs with no persisted bm25.json: score via FTS5 bm25
-    # with the MATCH restricted to this document. CAVEAT: FTS5's N/avgdl are
-    # table-global, so these scores can still drift when another document is
-    # ingested; reproducibility holds only until the next ingest.
     safe = [t.replace('"', '""') for t in tokens]
     match_expr = " OR ".join(f'"{t}"' for t in safe)
     fts_raw: dict[str, float] = {}
@@ -398,7 +346,6 @@ def _lex_scores(
     ):
         node_id = str(row["node_id"])
         if node_id in candidates:
-            # bm25() is negative-better; invert so larger == better.
             fts_raw[node_id] = -float(row["rank"])
     return _min_max(fts_raw, candidates), LEX_PATH_FTS5_FALLBACK_INFO
 
@@ -481,22 +428,9 @@ def _ident_lookup(
         label_level = label_levels.get(label, 0.0)
         if label_level not in (1.0, 0.5):
             continue
-        # The ident component's VALUE is the label's own level, exactly as
-        # retrieval.md §3 states: "1.0 exact normalized article id, 0.5
-        # chapter/title-level id, else 0". It is NOT downgraded for a node
-        # that inherits the label, because the component does not say "this
-        # node IS the provision" - it says "this label is in play". Changing
-        # the value would change every published ident and score, which
-        # §3 forbids without a recorded tuning run.
         value = label_level
         if value > raw.get(node_id, 0.0):
             raw[node_id] = value
-        # The ident_index `level` column answers a DIFFERENT question: who
-        # OWNS the label. Only an owner can be the identified node, so the
-        # precedence predicate reads the level and the component does not.
-        # The column is read by NAME: a sqlite3.Row supports `row["level"]`
-        # but NOT `"level" in row`, which tests the row's VALUES and is
-        # always False.
         if value >= 1.0 and _row_owns(row):
             owners.setdefault(label, []).append(node_id)
     identified = {
@@ -573,19 +507,14 @@ def score_nodes(
             return [], LEX_PATH_FTS5_FALLBACK_INFO
         by_id = {str(r["id"]): r for r in candidates}
 
-        # --- Disjoint-inputs token surgery --------------------------------
         query_labels = normalizer.extract_labels(query)
         query_label_tokens = normalizer.label_tokens(query)
         lex_tokens = [
             token for token in tokenize_for_bm25(query) if token not in query_label_tokens
         ]
 
-        # --- PASS 1 --------------------------------------------------------
         identified: set[str] = set()
         if fallback:
-            # retrieval.md §6: flat fallback — ident/title/hier are 0; lex runs
-            # over page-node texts (node_fts holds every node; page rows ARE
-            # the lex surface, so FTS5 over text covers the page corpus).
             lex, lex_path_info = _lex_scores(
                 conn, lex_tokens, [str(r["id"]) for r in candidates], real_doc_id
             )
@@ -605,13 +534,10 @@ def score_nodes(
         lex_top5 = {node_id for node_id, _ in lex_top_sorted[:_LEX_TOP_FOR_REF]}
         lex_top3 = {node_id for node_id, _ in lex_top_sorted[:_LEX_TOP_FOR_HIER]}
 
-        # --- PASS 2 (frozen sets) -----------------------------------------
         if not lex_top5 or all(v == 0.0 for v in lex.values()):
-            # All-zero lex: ref/hier forced 0 (broaden-retry precondition §3).
             ref: dict[str, float] = {}
             hier: dict[str, float] = {}
         elif fallback:
-            # §6: ref runs only on resolved edges — seeds from lex, same rule.
             reachable = _reachable_within_2(conn, real_doc_id, lex_top5)
             ref = {node_id: 1.0 for node_id in reachable}
             hier = {}
@@ -624,7 +550,6 @@ def score_nodes(
                 if node["parent_id"] in parent_ids:
                     hier[node_id] = 1.0
 
-        # --- Combine --------------------------------------------------------
         scored: list[ScoredNode] = []
         for node in candidates:
             node_id = str(node["id"])
@@ -651,7 +576,5 @@ def score_nodes(
                     lex_path=lex_path_info,
                 )
             )
-        # Deterministic order: identified first, then score desc, then tree
-        # position (depth, position, id).
         scored.sort(key=_rank_key)
         return scored, lex_path_info
