@@ -127,7 +127,6 @@ class LLMInterface:
         return httpx.Timeout(self.timeout, connect=CONNECT_TIMEOUT)
 
     def _url(self) -> str:
-        """The backend's generation endpoint."""
         return f"{self.base_url}/api/generate"
 
     def _options(
@@ -162,7 +161,6 @@ class LLMInterface:
         temperature: float | None = None,
         seed: int | None = None,
     ) -> dict[str, Any]:
-        """The request body for one generation call."""
         return {
             "model": self.model,
             "prompt": prompt,
@@ -180,7 +178,6 @@ class LLMInterface:
         return errors.llm_unavailable("the local LLM backend is unavailable", reason=reason)
 
     def _counts(self, data: dict[str, Any]) -> tuple[int | None, int | None]:
-        """The backend's own token counts, as ``(prompt, completion)``."""
         prompt_tokens = data.get("prompt_eval_count")
         completion_tokens = data.get("eval_count")
         return (
@@ -248,13 +245,6 @@ class LLMInterface:
         temperature: float | None = None,
         seed: int | None = None,
     ) -> Iterator[str]:
-        """The answer as a stream of text chunks.
-
-        The sampling parameters are the ones ``generate`` uses, so a streamed
-        answer and a single-shot answer are the same run. The backend's own
-        streaming is used when it has it; a chunk is yielded as soon as it
-        arrives, and the stream ends when the backend says it is done.
-        """
         payload = self._payload(
             prompt, stop, max_tokens, stream=True, temperature=temperature, seed=seed
         )
@@ -282,15 +272,6 @@ class LLMInterface:
         temperature: float | None = None,
         seed: int | None = None,
     ) -> tuple[GenerationResult, list[str]]:
-        """One complete answer produced by the STREAMING endpoint.
-
-        The backend's streaming response carries the same final counters as
-        the single-shot one (the last streamed object holds them), so the
-        recorded result is the same shape either way. The deltas are returned
-        in the order the backend emitted them, and the text is their
-        concatenation - which is the same text the single-shot call returns
-        at the same temperature and seed.
-        """
         payload = self._payload(
             prompt, stop, max_tokens, stream=True, temperature=temperature, seed=seed
         )
@@ -332,12 +313,6 @@ class LLMInterface:
         return result, chunks
 
     def _stream_object(self, line: str) -> dict[str, Any] | None:
-        """One streamed JSON object, or None when the line carries none.
-
-        A line that is not JSON is skipped rather than aborting the stream:
-        one malformed line is not a reason to lose the answer that already
-        arrived.
-        """
         stripped = line.strip()
         if not stripped:
             return None
@@ -348,13 +323,6 @@ class LLMInterface:
         return data if isinstance(data, dict) else None
 
     def _chunk_text(self, line: str) -> str:
-        """The text of one streamed line, or "" for a line that carries none.
-
-        The backend emits newline-delimited JSON objects; the last one
-        carries the counters and no text. A line that is not JSON is skipped
-        rather than aborting the stream, because one malformed line is not a
-        reason to lose the answer that already arrived.
-        """
         stripped = line.strip()
         if not stripped:
             return ""
