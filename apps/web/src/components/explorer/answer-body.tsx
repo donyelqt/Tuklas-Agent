@@ -2,20 +2,6 @@ import { explorer } from "@/lib/explorer-copy";
 import { AnswerMarkdown } from "./answer-markdown";
 import type { AskResponse, Step } from "./types";
 
-/**
- * The two pieces of a run that both views render: the agent's streamed
- * steps, and the answer itself with its citations and metrics.
- *
- * They live in one module because the explorer's answer pane and the
- * chat's transcript show the same run of the same agent. Rendering them
- * twice would let the two views drift, and a chat answer that read
- * differently from the explorer's answer would be a second, quieter claim
- * about the same output.
- *
- * `StepList` and `AnswerBody` return fragments, not wrappers, so the
- * caller owns the vertical rhythm: in the answer pane they are children of
- * a `gap-6` column, and in the chat they are children of the turn.
- */
 export function StepList({ steps }: { steps: Step[] }) {
   return (
     <section aria-label={explorer.answer.stepsTitle}>
@@ -31,27 +17,6 @@ export function StepList({ steps }: { steps: Step[] }) {
   );
 }
 
-/**
- * The answer: the failure, the pending state, the refusal, or the cited
- * answer, with the citation list and the metrics below it.
- *
- * The four states are four different claims, so they are rendered
- * differently:
- *
- * - a failure: the run did not produce an answer. It is shown as a
- *   failure, never as a pending answer, because a reader looking at a
- *   panel that says "working" when the run already failed would wait
- *   for an answer that is not coming;
- * - no response yet: the model is still working, or the deltas have
- *   arrived and the `done` event has not;
- * - `insufficient: true`: the gate refused. The canned text is shown as
- *   a refusal, with no citation list, and it is not presented as an
- *   answer;
- * - an answer: the `done` event's `answer_markdown`, which is the
- *   authoritative text. The token deltas are what the model produced, but
- *   the `done` event is what the interface renders, so the view shows
- *   exactly what the backend returned.
- */
 export function AnswerBody({
   tokenText,
   response,
@@ -199,7 +164,6 @@ export function AnswerBody({
   );
 }
 
-/** One streamed step, rendered in the order the server sent it. */
 function StepRow({ step }: { step: Step }) {
   if (step.kind === "plan") {
     return (
