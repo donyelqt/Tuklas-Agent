@@ -53,7 +53,6 @@ def _model_free_generator(monkeypatch: pytest.MonkeyPatch) -> None:
 def civil_code(
     tmp_path_factory: pytest.TempPathFactory, request: pytest.FixtureRequest
 ) -> SimpleNamespace:
-    """Ingest the real Civil Code once; build per-document indexes once."""
     if not os.path.exists(CORPUS):
         pytest.skip("corpus file missing: civil-code-ra386-icnl.pdf")
     db_path = tmp_path_factory.mktemp("agent") / "civil-code.db"
@@ -746,14 +745,6 @@ def test_agent_ask_path_reports_a_bad_body_as_422_not_500(
 def test_agent_evidence_insufficient_agrees_with_the_gate(
     civil_code: SimpleNamespace,
 ) -> None:
-    """The trace must not contradict itself.
-
-    The insufficiency verdict is over EVERY PLANNED sub-question - the same
-    set the gate uses. Computed over the searched ones only, a truncated
-    search reported insufficient=false while the gate failed and the run
-    abstained, so the trace read "insufficient: false" immediately followed
-    by "insufficient_evidence".
-    """
     state = run_agent(
         civil_code.doc_id,
         "What is succession? What is the registration of chattel mortgages?",
