@@ -36,7 +36,6 @@ def _base() -> dict[str, Any]:
 
 
 def _per_arm(model_b: str = "qwen2.5:3b") -> dict[str, Any]:
-    """A config that names a generation block per arm, in the `arms` object shape."""
     run = _base()
     run.pop("config_id", None)
     run["arms"] = {
@@ -195,7 +194,6 @@ def _mutate_bonus_flags(*, phrase: bool = False, fuzzy: bool = False) -> dict[st
 
 
 def _mutate_stoplist_version(version: str) -> dict[str, Any]:
-    """A config that names a stoplist version the code does not have."""
     run = _base()
     run["config"]["stoplist_version"] = version
     return run
