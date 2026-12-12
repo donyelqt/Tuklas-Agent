@@ -80,7 +80,6 @@ SKIP_DIRS = {
 
 
 class Unreadable(Exception):
-    """A file the scanner could not parse or read."""
 
     def __init__(self, path: Path, exc: Exception) -> None:
         super().__init__(str(exc))
@@ -89,13 +88,6 @@ class Unreadable(Exception):
 
 
 def iter_py_files(root: Path) -> list[Path]:
-    """Every .py file under `root`, skipping build and cache directories.
-
-    A directory whose name starts with a dot is skipped: those are the
-    local environments, tool caches and editor directories, and scanning
-    a venv's site-packages would report the third-party packages this
-    rule is about rather than the repository's own source.
-    """
     files: list[Path] = []
     if not root.is_dir():
         return files
@@ -113,18 +105,10 @@ def iter_py_files(root: Path) -> list[Path]:
 
 
 def _module_root(name: str) -> str:
-    """The top-level package of a dotted module name."""
     return name.split(".", 1)[0]
 
 
 def imported_modules(path: Path) -> list[tuple[int, str]]:
-    """The modules a file imports, as (lineno, dotted name) pairs.
-
-    Both the static statements and the dynamic ones are listed, because
-    `importlib.import_module("faiss")` is an import of faiss. A relative
-    import is reported with a leading dot, because it can only reach a
-    sibling package and the caller decides which one that is.
-    """
     try:
         source = path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as exc:
@@ -154,20 +138,12 @@ def _is_under(rel: str, prefix: str) -> bool:
 
 
 def _imports_experiments_vector(dotted: str) -> bool:
-    """True when the dotted module name reaches experiments/vector.
-
-    `import experiments.vector.embeddings` and `from experiments.vector import x`
-    both name the package directly. A relative import inside the package
-    itself is a sibling import and is not a leak of the package; the caller
-    decides that by path.
-    """
     return dotted == EXPERIMENTS_VECTOR_MODULE or dotted.startswith(
         EXPERIMENTS_VECTOR_MODULE + "."
     )
 
 
 def check_file(path: Path, rel: str) -> list[str]:
-    """The import rules that apply to one file."""
     violations: list[str] = []
     try:
         imports = imported_modules(path)
@@ -204,7 +180,6 @@ def check_file(path: Path, rel: str) -> list[str]:
 
 
 def check_cosine_text(path: Path, rel: str) -> list[str]:
-    """The cosine grep rule over apps/api/retrieval/ (CONSTRAINTS.md)."""
     if not _is_under(rel, "apps/api/retrieval/"):
         return []
     try:
