@@ -83,7 +83,6 @@ def _ensure_verification_column(conn: Any) -> None:
 
 @dataclass
 class EvaluationRun:
-    """The run-level record of one evaluation."""
 
     id: str
     dataset: str
@@ -105,7 +104,6 @@ class EvaluationRun:
     lex_paths: list[str] | None = None
 
     def to_record(self) -> dict[str, Any]:
-        """The run row as the store writes it."""
         return {
             "id": self.id,
             "dataset": self.dataset,
@@ -130,7 +128,6 @@ class EvaluationRun:
 
 @dataclass
 class RetrievalRun:
-    """The per-question, per-arm record of one evaluation."""
 
     evaluation_id: str
     question_id: str
@@ -167,10 +164,6 @@ def write_evaluation(
     run: EvaluationRun,
     rows: list[RetrievalRun],
 ) -> str:
-    """Write the run row and its per-question rows in ONE transaction.
-
-    Returns the evaluation id.
-    """
     with ingestion_db.connect(db_path) as conn:
         _ensure_verification_column(conn)
         conn.execute(
