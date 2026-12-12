@@ -47,7 +47,6 @@ DATASET_DIR = REPO_ROOT / "data" / "datasets" / "v1"
 
 
 def _fail(message: str) -> int:
-    """Print the message to stderr and return the exit code."""
     print(message, file=sys.stderr)
     return 1
 
@@ -86,7 +85,6 @@ def split_overlap() -> dict[str, Any] | None:
 
 
 def _corpus_state(db_path: str) -> dict[str, Any]:
-    """The ingested corpus's node ids and slugs, for the dataset's checks."""
     from apps.api.ingestion import db as ingestion_db
 
     with ingestion_db.connect(db_path) as conn:
@@ -117,30 +115,14 @@ def _document_id(db_path: str, slug: str) -> str:
 
 
 def _corpus_vocabulary(db_path: str, document_id: str) -> set[str]:
-    """The document's folded token vocabulary, for the unanswerable check.
-
-    The vocabulary is the DOCUMENT's, not the whole store's: retrieval
-    scores a document's nodes against the query, so a word that occurs
-    only in a different document cannot be matched by this run. The
-    dataset's questions all name the Civil Code, and that is the
-    document this check is about.
-    """
     return _vocabulary_of(db_path, "document_id = ?", (document_id,))
 
 
 def _store_vocabulary(db_path: str) -> set[str]:
-    """The WHOLE store's folded token vocabulary.
-
-    The check is deliberately stricter than the run needs: a word that
-    occurs in ANY ingested document would make the row answerable if the
-    dataset were ever pointed at that document. A stricter check is
-    free; a weaker one is a dataset that breaks silently.
-    """
     return _vocabulary_of(db_path, "1 = 1", ())
 
 
 def _vocabulary_of(db_path: str, where: str, params: tuple[Any, ...]) -> set[str]:
-    """The folded token vocabulary of the nodes matching a WHERE clause."""
     from apps.api.evaluation.generate_dataset import tokens_of
     from apps.api.ingestion import db as ingestion_db
 
@@ -153,11 +135,6 @@ def _vocabulary_of(db_path: str, where: str, params: tuple[Any, ...]) -> set[str
 
 
 def _node_count(db_path: str, document: str) -> int:
-    """How many nodes the document has.
-
-    The number the dense arm embeds: every node of the document, in tree
-    order.
-    """
     from apps.api.ingestion import db as ingestion_db
 
     with ingestion_db.connect(db_path) as conn:
@@ -191,7 +168,6 @@ def _lex_corpus_size(db_path: str, document: str) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Run one evaluation. Returns the process exit code."""
     parser = argparse.ArgumentParser(description="Run one Tuklas evaluation.")
     parser.add_argument("--config", required=True, help="the run config JSON file")
     parser.add_argument(
