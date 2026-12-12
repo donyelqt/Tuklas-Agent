@@ -23,25 +23,20 @@ from typing import Any, TypedDict
 class AgentState(TypedDict, total=False):
     """Mutable graph state. ``total=False``: a node may write any subset."""
 
-    # --- request -----------------------------------------------------------
     question: str
     document_id: str
     max_iterations: int
 
-    # --- plan --------------------------------------------------------------
     sub_questions: list[str]
 
-    # --- budget and trace --------------------------------------------------
     tool_iterations: int
     visited_branches: list[dict[str, Any]]
     tool_results: list[dict[str, Any]]
     trace: list[dict[str, Any]]
 
-    # --- retrieval ---------------------------------------------------------
     evidence: dict[str, Any]
     context: dict[str, Any]
 
-    # --- answer ------------------------------------------------------------
     answer_md: str
     citations: list[dict[str, Any]]
     evidence_ids: list[str]
@@ -49,7 +44,6 @@ class AgentState(TypedDict, total=False):
     broadened: bool
     error: str
 
-    # --- internal (underscore-prefixed) ------------------------------------
     _hits: list[Any]
     _hits_by_question: dict[str, list[Any]]
     _hit_batches: list[list[str]]
