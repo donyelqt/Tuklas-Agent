@@ -65,13 +65,6 @@ _STATIC_PROMPT_TEXT = "\n".join([SYSTEM_CONSTRAINTS, ADVICE_RULE, DISCLAIMER])
 
 
 def _assert_prompt_is_clean() -> None:
-    """Fail loudly if the prompt text itself trips the advice oracle.
-
-    The oracle is the one place that knows the banned phrases, so this is
-    where the prompt asks it. CONSTRAINTS.md forbids advice phrasing in
-    prompts: this guard is what keeps a future edit to the prompt text from
-    introducing it.
-    """
     if contains_advice(_STATIC_PROMPT_TEXT):  # pragma: no cover - invariant guard
         raise RuntimeError("the prompt text must not contain advice phrasing (CONSTRAINTS.md)")
 
@@ -93,11 +86,6 @@ def _parts(context: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _render_evidence(context: dict[str, Any]) -> str:
-    """The evidence block, one numbered entry per part, in order.
-
-    Each entry is labelled with its citation number ``[n]`` and carries the
-    part's text verbatim. The number is the citation the answer will use.
-    """
     blocks: list[str] = []
     for index, part in enumerate(_parts(context), start=1):
         node_id = str(part.get("node_id", ""))
@@ -107,7 +95,6 @@ def _render_evidence(context: dict[str, Any]) -> str:
 
 
 def _render_sub_questions(sub_questions: list[str]) -> str:
-    """The sub-question list, one per line, in the planner's order."""
     return "\n".join(f"- {question}" for question in sub_questions)
 
 
@@ -118,16 +105,6 @@ def render_prompt(
     *,
     disclaimer: str,
 ) -> str:
-    """Render the full prompt for one ask.
-
-    ``context`` is the opaque PromptContext; ``question`` is the user's
-    question; ``sub_questions`` are the planner's decomposition; ``disclaimer``
-    is the persistent disclaimer wording, passed in so the caller owns the
-    string (the web copy is its source of truth).
-
-    The rendered prompt carries the evidence in the Context Builder's order,
-    uncut.
-    """
     evidence = _render_evidence(context)
     sub_block = _render_sub_questions(sub_questions)
     truncated = bool(context.get("context_truncated")) if isinstance(context, dict) else False
