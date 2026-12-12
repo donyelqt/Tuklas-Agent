@@ -67,23 +67,11 @@ from apps.api.evaluation.scorer import (
     token_set_ratio,
 )
 
-#: The version of the rules in this module. Bump it whenever a rule changes:
-#: two runs are comparable on these measures only under the same version.
 VERIFICATION_VERSION = "verification-v3"
 
-#: The minimum ``token_set_ratio`` between a sentence and a node sentence
-#: before their polarity is compared. Below it the two sentences are about
-#: different things, and a negation word in one says nothing about the other.
 POLARITY_MIN_SIMILARITY = 90.0
 
 
-# ---------------------------------------------------------------------------
-# Quantities
-# ---------------------------------------------------------------------------
-
-#: The number words the corpus spells out. Legal text writes "fifteen days"
-#: as often as "15 days", and a reading that only sees digits would miss the
-#: majority of the Civil Code's quantities.
 _ONES: dict[str, int] = {
     "zero": 0,
     "one": 1,
@@ -118,10 +106,6 @@ _TENS: dict[str, int] = {
     "ninety": 90,
 }
 
-#: A scale word multiplies the number it follows. ``hundred`` is handled
-#: separately in :func:`_spelled_value`: it scales the current run of words
-#: instead of rolling it into the total, so "three hundred thousand" is
-#: 300,000 and not 300 + 100,000.
 _SCALE_WORDS: dict[str, int] = {
     "thousand": 1_000,
     "million": 1_000_000,
@@ -130,12 +114,6 @@ _SCALE_WORDS: dict[str, int] = {
 
 _SPELLED_WORDS = frozenset(_ONES) | frozenset(_TENS) | {"hundred"} | frozenset(_SCALE_WORDS)
 
-#: The unit a quantity is measured in, and the family it is compared within.
-#: The factor converts the unit to the family's base unit: a duration is
-#: compared in days, so a month is 30 days and a year is 365. The factors are
-#: conventional, not exact, and the approximation errs toward NOT flagging:
-#: "30 days" and "one month" compare equal, which is the safe direction for a
-#: measure that must not accuse a correct answer.
 _UNIT_GROUPS: dict[str, tuple[str, float]] = {
     "day": ("duration", 1.0),
     "week": ("duration", 7.0),
@@ -147,14 +125,6 @@ _UNIT_GROUPS: dict[str, tuple[str, float]] = {
     "dollar": ("dollar", 1.0),
 }
 
-#: The measurement class each family belongs to. Unlike
-#: ``_UNIT_GROUPS`` this does NOT compare: it groups the families that
-#: measure the same kind of thing, so a node that states a duration can be
-#: shown to have failed to state a DIFFERENT duration. Two families in one
-#: class are comparable quantities; two families in different classes are
-#: not, and a check that crossed classes would flag an off-subject node,
-#: which is the support check's job and not this one's. A family with no
-#: entry here is classless and never counts as shared, so a node about
 MEASUREMENT_CLASS: dict[str, str] = {
     "day": "duration",
     "week": "duration",
@@ -192,7 +162,6 @@ _UNIT_WORDS: dict[str, str] = {
     "dollars": "dollar",
 }
 
-#: A currency PREFIX names the unit of the digits that follow it.
 _CURRENCY_PREFIX_UNITS: dict[str, str] = {
     "php": "peso",
     "\u20b1": "peso",
@@ -204,10 +173,6 @@ _TOKEN_RE = re.compile(r"[A-Za-z]+|\d[\d,]*(?:\.\d+)?|[\u20b1$%]")
 _DIGITS_RE = re.compile(r"\d[\d,]*(?:\.\d+)?")
 _WORD_RE = re.compile(r"[a-z]+")
 
-#: A token of negation. The apostrophe stems are included because the
-#: tokenizer splits "isn't" into "isn" and "t": without them a contraction
-#: would read as an affirmation. "won" is deliberately absent: it is also the
-#: past tense of "win", and a false negation is worse than a missed one.
 _NEGATION_TOKENS = frozenset(
     {
         "not",
@@ -531,11 +496,6 @@ def numeric_unsupported(sentence: str, node_text: str) -> tuple[int, int]:
     return 1, verdict
 
 
-# ---------------------------------------------------------------------------
-# Article identifiers
-# ---------------------------------------------------------------------------
-
-
 @dataclass(frozen=True)
 class EvidenceNode:
     """A cited node as the verification reads it: its own heading and text."""
@@ -568,11 +528,6 @@ def article_consistency(sentence: str, node: EvidenceNode) -> tuple[int, int]:
     return 1, 0 if own in named else 1
 
 
-# ---------------------------------------------------------------------------
-# Polarity
-# ---------------------------------------------------------------------------
-
-
 def is_negated(text: str) -> bool:
     """Whether a text carries a negation token."""
     return any(word in _NEGATION_TOKENS for word in _WORD_RE.findall(text.casefold()))
@@ -596,11 +551,6 @@ def polarity_consistency(sentence: str, node_text: str) -> tuple[int, int]:
     if not best_sentence or best_score < POLARITY_MIN_SIMILARITY:
         return 0, 0
     return 1, 0 if is_negated(sentence) == is_negated(best_sentence) else 1
-
-
-# ---------------------------------------------------------------------------
-# The claim and the answer
-# ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
