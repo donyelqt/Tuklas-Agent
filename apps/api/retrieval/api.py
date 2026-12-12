@@ -32,10 +32,6 @@ from apps.api.retrieval.scoring import (
 
 _LOG = logging.getLogger(__name__)
 
-#: The retrieval layer's single ordering (identified first, then score desc).
-#: Re-exported here because architecture.md §2 lets the agent import
-#: `retrieval.api` and nothing else of the retrieval internals, and the agent
-#: needs the SAME order when it merges several sub-questions' evidence sets.
 __all__ = [
     "EVIDENCE_KEEP_TOP",
     "SUPPORT_THRESHOLD",
@@ -53,10 +49,8 @@ __all__ = [
 _P = ParamSpec("_P")
 _R = TypeVar("_R")
 
-#: Re-exported default path so tools default to the same store as ingestion.
 DB_PATH: str = _INGEST_DB_PATH
 
-#: §5 binding limits.
 _NODE_TEXT_MAX = 8000
 _CHILD_SUMMARY_TEXT_MAX = 200
 _CHILDREN_LIMIT_MAX = 50
@@ -64,17 +58,10 @@ _EXPAND_RADIUS_MAX = 2
 _EXPAND_NODE_MAX = 5
 _EXPAND_NODE_TEXT_MAX = 2000
 
-#: select_evidence gates (retrieval.md §5, architecture.md §4).
-#:
-#: The threshold and the evidence window are PUBLIC: the agent reads the
-#: numbers retrieval used rather than keeping its own copy, so a recorded
-#: tuning run that changes the threshold cannot leave the agent reporting a
-#: stale one.
 EVIDENCE_KEEP_TOP = 8
 EVIDENCE_MIN_TEXT_CHARS = 50
 SUPPORT_THRESHOLD = 0.15
 
-#: Internal aliases, unchanged.
 _EVIDENCE_KEEP_TOP = EVIDENCE_KEEP_TOP
 _EVIDENCE_MIN_TEXT_CHARS = EVIDENCE_MIN_TEXT_CHARS
 _SUPPORT_THRESHOLD = SUPPORT_THRESHOLD
@@ -302,7 +289,6 @@ def expand_context(
         focal = _fetch_node(conn, node_id)
         parent_id = focal["parent_id"]
 
-        # Parent chain (ancestors), root-first.
         ancestors: list[Any] = []
         current: str | None = parent_id
         while current is not None and len(ancestors) < radius:
@@ -314,7 +300,6 @@ def expand_context(
             ancestors.append(row)
             current = row["parent_id"]
 
-        # Siblings of the focal node (same parent, excluding focal), tree order.
         siblings: list[Any] = []
         if parent_id is not None:
             rows = conn.execute(
@@ -322,15 +307,12 @@ def expand_context(
                 " ORDER BY position",
                 (parent_id, node_id),
             ).fetchall()
-            # Nearest by position distance to the focal node, not lowest
-            # positions: straddle the focal position (below, then above).
             focal_pos = int(focal["position"])
             ranked = sorted(
                 rows, key=lambda r: (abs(int(r["position"]) - focal_pos), int(r["position"]))
             )
             siblings = list(ranked[:radius])
 
-        # Descendants BFS (children first), capped so the total stays <= 5.
         budget = _EXPAND_NODE_MAX - 1 - len(ancestors) - len(siblings)
         descendants: list[Any] = []
         if budget > 0:
@@ -355,7 +337,6 @@ def expand_context(
                         break
 
         selected = list(ancestors) + siblings + descendants
-        # Deterministic order: depth asc, position asc; focal node first.
         selected.sort(key=lambda r: (int(r["depth"]), int(r["position"])))
         out = [_node_row_to_dict(row, text_limit=_EXPAND_NODE_TEXT_MAX) for row in selected]
         focal_dict = _node_row_to_dict(focal, text_limit=_EXPAND_NODE_TEXT_MAX)
@@ -391,7 +372,6 @@ def follow_reference(reference_id: str, db_path: str = DB_PATH) -> dict[str, Any
             f"SELECT {_NODE_COLUMNS} FROM nodes WHERE id = ?", (edge["target_node_id"],)
         ).fetchone()
         if row is None:
-            # Dangling resolved edge: schema FK should prevent this; fail closed.
             return {
                 "status": "error",
                 "node": None,
@@ -448,7 +428,6 @@ def select_evidence(
     """
     from apps.api.retrieval import normalizer
 
-    # 1. Dedup by node_id (first occurrence wins).
     seen: set[str] = set()
     deduped: list[ScoredNode] = []
     for hit in hits:
@@ -459,8 +438,6 @@ def select_evidence(
     kept: list[dict[str, Any]] = []
     with db.connect(db_path) as conn:
         document_id: str | None = None
-        # 2. Drop <50 chars of text; 3. drop page-span-less (page_start IS NULL);
-        # 4. rank below; the 0.15 threshold applies only to the support gate.
         for hit in deduped:
             row = conn.execute(
                 "SELECT document_id, text, page_start, page_end FROM nodes WHERE id = ?",
@@ -471,11 +448,6 @@ def select_evidence(
             if document_id is None:
                 document_id = str(row["document_id"])
             text = str(row["text"])
-            # The length floor exists to drop page-span nodes whose text is
-            # not a provision. The IDENTIFIED node is the provision the user
-            # named, so the floor does not apply to it: article 1433 is 48
-            # characters long, and dropping it made the model answer about a
-            # DIFFERENT article while the query named this one.
             if row["page_start"] is None:
                 continue
             if len(text) < _EVIDENCE_MIN_TEXT_CHARS and not hit.identified:
@@ -496,14 +468,9 @@ def select_evidence(
                 }
             )
 
-        # The same order the retrieval ranking uses (scoring.evidence_rank_key):
-        # the node the query identifies comes first, then score desc. The
-        # top-8 cut is what decides what the model sees, so the identified
-        # node has to be inside it before the cut, not after.
         kept.sort(key=evidence_rank_key)
         kept = kept[:_EVIDENCE_KEEP_TOP]
 
-        # 5. Per-sub-question support check.
         per_question: dict[str, list[str]] = {}
         gate_ids: list[str] = []
         for sub in sub_questions:

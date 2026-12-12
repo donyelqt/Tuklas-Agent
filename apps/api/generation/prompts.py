@@ -33,27 +33,13 @@ from typing import Any
 
 from apps.api.generation.blocklist import contains_advice
 
-#: The prompt version. Bump it whenever the rendered prompt changes: the
-#: version identifies the prompt a recorded answer was produced with, and an
-#: answer cannot be compared across two prompt versions.
-#:
-#: prompt-v2: the citation instruction now shows the one-marker-per-sentence
-#: shape with an example. Measured against the local model over three
-#: questions: prompt-v1 marked 18 of 21 factual sentences, prompt-v2 marked
-#: 18 of 18. The old wording left later sentences of a passage unmarked.
 PROMPT_VERSION = "prompt-v2"
 
-#: The persistent disclaimer, word for word as
-#: ``apps/web/src/lib/copy.ts`` line 221 states it (SPEC.md sec 7 pins the
-#: wording). The renderer states it so the answer carries the framing the
-#: banner carries.
 DISCLAIMER = (
     "Tuklas is a research discovery tool, not a lawyer. Verify provisions "
     "before relying on them."
 )
 
-#: The system constraints (architecture.md sec 6). Kept as a module constant
-#: so a test can assert the three rules are present without re-spelling them.
 SYSTEM_CONSTRAINTS = (
     "You are a research assistant for legal documents. Answer only from the "
     "evidence given below. Do not use prior knowledge, and do not add facts "
@@ -69,16 +55,12 @@ SYSTEM_CONSTRAINTS = (
     "evidence is insufficient and stop."
 )
 
-#: The advice rule, in the research-tool framing. CONSTRAINTS.md bans advice
-#: phrasing IN prompts, so the rule is stated as a framing instruction and
-#: the banned phrases are never written out.
 ADVICE_RULE = (
     "Describe the documents; do not advise. Do not address the reader with a "
     "recommendation, an instruction, or a direction about what to do, and do "
     "not speak about anyone's personal situation."
 )
 
-#: The static prompt text, checked against the blocklist oracle below.
 _STATIC_PROMPT_TEXT = "\n".join([SYSTEM_CONSTRAINTS, ADVICE_RULE, DISCLAIMER])
 
 

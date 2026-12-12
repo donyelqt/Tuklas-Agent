@@ -88,8 +88,6 @@ def record_ask(
                 ),
             )
     except Exception:
-        # The ask already produced its answer; losing the trace is better
-        # than losing the answer. The exception is logged, not returned.
         logging.getLogger(__name__).exception("could not record the ask trace")
     return query_id
 

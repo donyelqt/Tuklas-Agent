@@ -29,7 +29,7 @@ from apps.api.models.schemas import (
 
 DB_PATH = "data/tuklas.sqlite"
 
-_MAX_FILE_BYTES = 100 * 1024 * 1024  # 100 MB (api.md §1 oversize limit)
+_MAX_FILE_BYTES = 100 * 1024 * 1024
 _MAX_PAGES = 500
 _EMPTY_PAGE_CHARS = 50
 _MAX_EMPTY_RATIO = 0.30
@@ -58,7 +58,6 @@ def ingest_pdf(
     path = Path(pdf_path)
     doc_slug = _validate_slug(slug if slug is not None else ids.slugify(path.stem))
 
-    # 2. Slug conflict lives ONLY here, BEFORE parsing (api.md §2).
     with db.connect(db_path) as conn:
         if conn.execute(
             "SELECT id FROM documents WHERE slug = ?", (doc_slug,)
@@ -67,7 +66,6 @@ def ingest_pdf(
                 "slug already in use by another document", slug=doc_slug
             )
 
-    # 3. Size gate before reading anything into memory.
     size = path.stat().st_size
     if size > _MAX_FILE_BYTES:
         raise errors.validation_error(
@@ -76,7 +74,6 @@ def ingest_pdf(
             max_bytes=str(_MAX_FILE_BYTES),
         )
 
-    # 4. SHA-256 dedup on raw bytes.
     file_hash = hashlib.sha256(path.read_bytes()).hexdigest()
     with db.connect(db_path) as conn:
         if conn.execute(
@@ -84,10 +81,8 @@ def ingest_pdf(
         ).fetchone() is not None:
             raise errors.conflict("identical file already ingested", file_hash=file_hash)
 
-    # 5. Page extraction; PARSE_FAILED propagates as-is from parser.
     pages = parser.extract_pages(pdf_path)
 
-    # 6. Page-count and empty-page gates.
     page_count = len(pages)
     if page_count > _MAX_PAGES:
         raise errors.validation_error(
@@ -103,10 +98,8 @@ def ingest_pdf(
             empty_ratio=f"{empty_ratio:.4f}",
         )
 
-    # 7. Structural parse.
     result = parser.parse_document(pdf_path, doc_slug)
 
-    # 8-9. Persist document + all nodes in one transaction (db.connect commits).
     doc_id = "doc_" + file_hash[:8]
     created_at = datetime.now(UTC).isoformat()
     root = result.nodes[0]
@@ -146,9 +139,7 @@ def ingest_pdf(
                     node.position,
                 ),
             )
-        # Day 1: no reference parsing; references_ table stays empty.
 
-    # 10. Response shape.
     root_children = children_by_parent.get(root.node_id, [])
     return DocumentUploaded(
         id=doc_id,

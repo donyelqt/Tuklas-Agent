@@ -58,29 +58,16 @@ from apps.api.retrieval.context import build_context
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
-#: api.md sec 3: the unified abstention wording. Pinned so it never drifts.
 CANNED_ABSTENTION = (
     "The retrieved evidence is insufficient to answer this question from the "
     "documents."
 )
 
-#: architecture.md sec 4 budget.
 MAX_TOOL_ITERATIONS = 12
 
-#: The gate threshold and the evidence window are RETRIEVAL'S, not the
-#: agent's. retrieval.md sec 3 makes the threshold explicitly tunable (a
-#: recorded tuning run changes it) and sec 5 makes the window
-#: retrieval-owned, so a second copy here would drift: a tuned threshold
-#: would leave the agent reporting the old one, and
-#: apps/api/retrieval/context.py reads evidence["gate"] to decide which nodes
-#: are never dropped from the prompt - so the context builder's protection
-#: would be derived from a stale threshold. The agent reads the numbers
-#: retrieval used, never its own.
 
-#: PLAN.md Day 3: the planner emits 1-4 sub-questions.
 MAX_SUB_QUESTIONS = 4
 
-#: How many candidates the agent inspects per sub-question.
 INSPECT_TOP_N = 3
 
 
@@ -132,9 +119,6 @@ class StubGenerator:
         *,
         gate_passed: bool,
     ) -> dict[str, Any]:
-        # The gate decides sufficiency, NOT the presence of evidence
-        # (SPEC.md sec 6). The stub honours it exactly as the real service
-        # does: a failed gate refuses, and no answer is produced.
         if not gate_passed:
             return {
                 "answer_markdown": CANNED_ABSTENTION,
@@ -146,10 +130,6 @@ class StubGenerator:
         for index, part in enumerate(parts, start=1):
             node_id = str(part.get("node_id", ""))
             lines.append(f"[{index}] {node_id}: {str(part.get('text', ''))[:200]}")
-        # The citation list comes from the ONE rule
-        # (apps/api/generation/citations.py), not from a second copy of it:
-        # two copies of the same rule are two rules that will drift, and
-        # they already had.
         from apps.api.generation.citations import assemble_citations
 
         citations = assemble_citations(parts, evidence)
@@ -341,11 +321,6 @@ def _searched_sub_questions(state: AgentState) -> list[str]:
     searched = list(state.get("_searched", []))
     if not searched:
         return []
-    # A sub-question counts as searched if its OWN query was run, or if a
-    # broadened query was run ON ITS BEHALF. The retry's hits are filed
-    # under the sub-question they broaden, so the gate must ask about that
-    # sub-question - otherwise the retry's evidence is retrieved and then
-    # never judged.
     broadened_for = list(state.get("_broadened_for", []))
     planned = list(state.get("sub_questions", []))
     return [
@@ -381,8 +356,6 @@ def _select_evidence_node(state: AgentState) -> AgentState:
     for sub_question in asked:
         hits = by_question.get(sub_question)
         if hits is None:
-            # No hits were retrieved for this sub-question (the budget cut the
-            # search short). It has no supporters, so the gate fails for it.
             per_question[sub_question] = []
             continue
         result = select_evidence(hits, [sub_question], **_db_kwarg(state))
@@ -396,16 +369,6 @@ def _select_evidence_node(state: AgentState) -> AgentState:
             seen.add(node_id)
             kept.append(item)
     kept.sort(key=evidence_rank_key)
-    # The top-8 evidence window (retrieval.md sec 5) applies to the MERGED
-    # set too: the agent assembles one context, and that context must not
-    # carry more nodes than the window allows.
-    #
-    # The cut is SUPPORTER-AWARE. Each sub-question had its own top-8, so a
-    # plain score-ordered cut of the merged list can drop a sub-question's
-    # only supporter in favour of higher-scoring nodes another sub-question
-    # contributed - and the gate would then fail for a sub-question that
-    # retrieval had actually supported. The supporters of every sub-question
-    # are kept first; the remaining slots go to the highest-scoring nodes.
     supporter_ids: set[str] = set()
     for supporters in per_question.values():
         supporter_ids.update(str(node_id) for node_id in supporters)
@@ -415,12 +378,6 @@ def _select_evidence_node(state: AgentState) -> AgentState:
     others = [item for item in kept if str(item.get("node_id")) not in supporter_ids]
     kept = (supporters_kept + others)[:EVIDENCE_KEEP_TOP]
     kept.sort(key=evidence_rank_key)
-    # The gate's supporter lists are then filtered to the kept window. Each
-    # sub-question had its OWN top-8, so before this filter the supporters
-    # could name nodes the merged evidence set does not carry - the gate
-    # would then pass on supporters the answer never shows. architecture.md
-    # sec 4: the gate passes iff every sub-question has >= 1 supporting node
-    # IN THE KEPT SET.
     kept_ids = {str(item.get("node_id")) for item in kept}
     per_question = {
         sub_question: [
@@ -433,10 +390,6 @@ def _select_evidence_node(state: AgentState) -> AgentState:
         for node_id in node_ids:
             if node_id not in gate_ids:
                 gate_ids.append(node_id)
-    # The insufficiency verdict is over EVERY PLANNED sub-question - the
-    # same set the gate uses. Computed over the searched ones only, a
-    # truncated search would report insufficient=false while the gate failed
-    # and the run abstained: the trace would then contradict itself.
     planned = list(state.get("sub_questions", []))
     missing = [
         sub_question
@@ -504,8 +457,6 @@ def _sufficiency_gate_node(state: AgentState) -> AgentState:
     """
     sub_questions = state.get("sub_questions", [])
     if not sub_questions:
-        # Invalid plan (retrieval.md sec 7): fail closed. No broaden-retry —
-        # a broaden fixes a retrieval miss, not an invalid plan.
         state["_gate_passed"] = False
         state["_gate_missing"] = []
         state["trace"].append({"node": "sufficiency_gate", "result": "invalid_plan"})
@@ -520,23 +471,9 @@ def _sufficiency_gate_node(state: AgentState) -> AgentState:
         return state
 
     if not state.get("broadened") and budget_left(state) > 0:
-        # Broaden ONLY the sub-questions that failed. A sub-question that
-        # already has a supporter has its evidence in the kept set; adding
-        # broadened hits for it would push better nodes out of the top-8
-        # window, not add any.
         broadened: list[str] = []
-        # Which sub-question each broadened query serves. The retry's hits
-        # must be attributed to the sub-question they broaden, not to the
-        # broadened query's own text: select_evidence looks the hits up by
-        # sub-question, so hits filed under the broadened query would be
-        # orphaned and the retry could never change the verdict.
         broadened_for: list[str] = []
         for sub_question in missing:
-            # The contract's retry is "stopword-strip + identifier-only query"
-            # (retrieval.md sec 3). The identifier-only form is tried FIRST
-            # when the question carries an identifier: it reaches the
-            # provisions the question is ABOUT, which is a different
-            # neighbourhood from the stopword-stripped text.
             identifier_only = _identifier_query(sub_question)
             if identifier_only:
                 broadened.append(identifier_only)
@@ -544,10 +481,6 @@ def _sufficiency_gate_node(state: AgentState) -> AgentState:
                 continue
             reduced = _broaden(sub_question)
             if reduced == sub_question:
-                # Neither form can change the query, so the retry would run
-                # the identical search. Retrieval is deterministic, so the
-                # retry cannot change the outcome: skip it rather than spend
-                # iteration budget on a search we already know the answer to.
                 continue
             broadened.append(reduced)
             broadened_for.append(sub_question)
@@ -621,16 +554,8 @@ def _broaden_search_node(state: AgentState) -> AgentState:
         results = state.get("tool_results", [])
         node_ids = list(results[-1]["result_ids"]) if results else []
         batches.append(node_ids)
-        # Re-file the retry's hits under the sub-question they broaden. The
-        # wrapper filed them under the broadened query's own text, and
-        # select_evidence looks hits up BY SUB-QUESTION - so without this the
-        # retry's hits are orphaned and the retry can never change the
-        # verdict, which would make it a no-op that only spends budget.
         target = targets[index] if index < len(targets) else None
         if target is not None:
-            # Read, mutate and write back: the state channel hands out the
-            # mapping by value, so mutating it in place would be lost when
-            # the node returns.
             by_question = dict(state.get("_hits_by_question", {}))
             hits = by_question.get(query, [])
             if hits:
@@ -660,10 +585,6 @@ def _default_generator() -> Generator:
 
 def _generate_node_factory(generator: Generator) -> Any:
     def _generate(state: AgentState) -> AgentState:
-        # The generator owns the refusal path (architecture.md sec 6: the
-        # refusal is the generation layer's, and the advice oracle is enforced
-        # there). The agent hands it the gate verdict and the evidence, and
-        # records what comes back.
         evidence = state.get("evidence", {})
         context = state.get("context", {})
         result = generator.generate(
@@ -677,17 +598,11 @@ def _generate_node_factory(generator: Generator) -> Any:
         state["insufficient"] = bool(result.get("insufficient", False))
         citations = result.get("citations", [])
         state["citations"] = list(citations) if isinstance(citations, list) else []
-        # The evidence ids are the cited nodes: what the answer actually rests
-        # on, not every kept node.
         state["evidence_ids"] = [
             str(citation.get("node_id"))
             for citation in state["citations"]
             if isinstance(citation, dict) and citation.get("node_id")
         ]
-        # ADR-004: the model id, backend, temperature and seed are recorded
-        # with the ask, so a run can name the run that produced it. The keys
-        # are written literally: a TypedDict cannot take a computed key, and
-        # a computed key would not be a channel either.
         if "tokens_source" in result:
             state["_gen_tokens_source"] = result["tokens_source"]
         if "model" in result:
@@ -700,14 +615,10 @@ def _generate_node_factory(generator: Generator) -> Any:
             state["_gen_seed"] = result["seed"]
         if "prompt_version" in result:
             state["_gen_prompt_version"] = result["prompt_version"]
-        # The provider's own token counts, when a model was called.
         if result.get("prompt_tokens") is not None:
             state["_gen_prompt_tokens"] = result["prompt_tokens"]
         if result.get("completion_tokens") is not None:
             state["_gen_completion_tokens"] = result["completion_tokens"]
-        # The provider's real deltas, when the generator produced them. The SSE
-        # surface streams THESE, not a slicing of the finished answer, so the
-        # client sees the answer arrive.
         stream = result.get("stream")
         if isinstance(stream, list):
             state["_gen_stream"] = [str(chunk) for chunk in stream]
@@ -723,10 +634,6 @@ def build_graph(generator: Generator | None = None) -> CompiledStateGraph:
     select_evidence, sufficiency_gate, broaden_search, build_context, generate.
     """
     graph = StateGraph(AgentState)
-    # The REAL generator by default, for the same reason as the ask surface:
-    # the stub applies no advice oracle and no refusal path. A caller that
-    # wants the deterministic model-free answer passes StubGenerator
-    # explicitly.
     gen: Generator = generator if generator is not None else _default_generator()
 
     graph.add_node("query_plan", _query_plan_node)
@@ -750,10 +657,6 @@ def build_graph(generator: Generator | None = None) -> CompiledStateGraph:
         _route_after_gate,
         {"build_context": "build_context", "broaden_search": "broaden_search"},
     )
-    # The "search again" branch of the topology returns to the search-and-
-    # inspect cycle: a broadened hit that was never inspected has not been
-    # read. inspect -> expand_or_backtrack -> select_evidence is the same
-    # path the first search takes.
     graph.add_edge("broaden_search", "inspect")
     graph.add_edge("build_context", "generate")
     graph.add_edge("generate", END)
@@ -783,9 +686,6 @@ def run_agent(
     the recorded metric are the same measurement, and they are only the
     same measurement if they are scored with the same weights.
     """
-    # An empty question is an invalid plan (retrieval.md sec 7): the gate
-    # fails closed to the abstention. The HTTP layer owns the 422 for a bad
-    # body; the agent never raises for one.
     max_iterations = _validate_max_iterations(max_iterations)
     state = initial_state(
         question,
@@ -795,7 +695,6 @@ def run_agent(
     )
     state["_db_path"] = db_path
     compiled = build_graph(generator)
-    # LangGraph's invoke returns a plain mapping; the state IS an AgentState.
     final = cast(AgentState, compiled.invoke(state))
     return final
 

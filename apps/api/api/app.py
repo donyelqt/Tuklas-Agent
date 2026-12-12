@@ -11,14 +11,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-#: The environment variable that lists the browser origins allowed to call
-#: the API. The explorer at /app/* is served by the Next dev server on a
-#: different origin than the API, so the browser needs the API to answer the
-#: preflight. Comma-separated; the default covers the two spellings of the
-#: local Next dev server.
 ENV_CORS_ORIGINS = "TUKLAS_CORS_ORIGINS"
 
-#: The default allowed origins: the local Next dev server.
 DEFAULT_CORS_ORIGINS = (
     "http://localhost:3000",
     "http://127.0.0.1:3000",

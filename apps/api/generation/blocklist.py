@@ -20,9 +20,6 @@ from __future__ import annotations
 
 import re
 
-#: The banned phrases, exactly as CONSTRAINTS.md names them. This set is the
-#: only place the list exists: the service enforces it and the prompt module
-#: checks itself against it.
 ADVICE_PHRASES: frozenset[str] = frozenset({"you should", "I advise", "your case", "you must"})
 
 
@@ -53,8 +50,6 @@ def _pattern(phrase: str) -> re.Pattern[str]:
     )
 
 
-#: (canonical phrase, matcher) pairs, ordered by the canonical phrase so the
-#: matching is deterministic.
 _MATCHERS: tuple[tuple[str, re.Pattern[str]], ...] = tuple(
     (phrase, _pattern(phrase)) for phrase in sorted(ADVICE_PHRASES)
 )

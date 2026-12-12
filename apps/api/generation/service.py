@@ -54,11 +54,6 @@ def _refusal() -> dict[str, Any]:
     The abstention returns the SAME shape as a successful answer: the canned
     text, no citations, and ``insufficient`` true.
     """
-    # The abstention wording is pinned in api.md sec 3 and DEFINED in
-    # apps/api/agent/graph.py. It is imported here rather than re-spelled, so
-    # the two can never drift. The import is function-local because the agent
-    # module is the one that will call this service: a module-level import
-    # here would close a cycle the moment the agent imports generation.
     from apps.api.agent.graph import CANNED_ABSTENTION
 
     return {
@@ -78,9 +73,6 @@ class GenerationService:
     def __init__(self, llm: LLMInterface) -> None:
         """Bind the LLM interface that produces the text."""
         self.llm = llm
-        #: The provider's deltas for the last answer, in the backend's order.
-        #: The answer dict carries the run parameters (ADR-004) and the
-        #: provider's token counts, so the counts do not need a second home.
         self.last_chunks: list[str] = []
 
     def answer(
@@ -123,11 +115,6 @@ class GenerationService:
             sub_questions,
             disclaimer=DISCLAIMER,
         )
-        # The answer is produced by the BACKEND'S streaming endpoint when the
-        # interface offers one, so the deltas the client will see are the ones
-        # the model emitted, in its order - not a slicing of a finished string.
-        # An interface that only offers the single-shot call still works: the
-        # answer arrives as one delta.
         stream_result = getattr(self.llm, "stream_result", None)
         if callable(stream_result):
             result, chunks = stream_result(prompt)
@@ -137,31 +124,18 @@ class GenerationService:
             self.last_chunks = [result.text] if result.text else []
 
         if find_advice(result.text):
-            # The oracle refuses the WHOLE answer. A text that carries
-            # advice phrasing is not edited into a legal answer - the
-            # caller gets the uniform refusal, exactly as for a failed
-            # gate.
             refusal = _refusal()
             refusal.update(
                 self._run_record(
                     tokens_source=self._token_source(result), result=result
                 )
             )
-            # The provider MEASURED this run, so its counts travel with the
-            # refusal: a refusal that consumed 900 prompt tokens consumed
-            # them, and discarding a real measurement to publish an estimate
-            # would make the record less true than the backend's.
             refusal["prompt_tokens"] = result.prompt_tokens
             refusal["completion_tokens"] = result.completion_tokens
             return refusal
 
         parts = _parts(context)
         citations = assemble_citations(parts, evidence)
-        # The prompt numbers the parts [1] [2] [3] and tells the model to
-        # cite by that number, so a citation's n must be the number the
-        # prompt showed for that part. The two numberings are computed from
-        # the same parts, so they agree by construction - and this asserts
-        # it, so a future change to either side cannot drift them apart.
         prompt_numbers = {
             str(part.get("node_id")): position
             for position, part in enumerate(parts, start=1)
@@ -176,28 +150,14 @@ class GenerationService:
             "answer_markdown": result.text,
             "citations": citations,
             "insufficient": False,
-            # "provider" means the BACKEND REPORTED the counts. If it
-            # reported none, the label must not say so: the ask surface
-            # falls back to the character-count estimate and says THAT
-            # instead (api.md sec 3: a consumer must not publish estimated
-            # numbers as measured usage - and zeros labelled as measured are
-            # worse, because they look real).
             "tokens_source": self._token_source(result),
             "model": result.model,
             "backend": result.backend,
             "temperature": result.temperature,
             "seed": result.seed,
-            # The prompt is part of the run: an answer cannot be compared
-            # across two prompt versions (ADR-004, "Prompts versioned with
-            # the interface").
             "prompt_version": PROMPT_VERSION,
-            # The provider's OWN token counts, not a character-count estimate:
-            # a model was called, so its usage is known exactly.
             "prompt_tokens": result.prompt_tokens,
             "completion_tokens": result.completion_tokens,
-            # The deltas the SSE surface streams. They concatenate to exactly
-            # the answer text, so a client that joins them sees the same
-            # answer it would have got in one piece.
             "stream": self.last_chunks,
         }
         return answer
@@ -265,11 +225,6 @@ class GenerationService:
         """
         return {
             "tokens_source": tokens_source,
-            # The prompt version travels with EVERY path, refusals included:
-            # a refusal caused by the advice oracle depends on the prompt's
-            # advice-rule wording, so a refusal under prompt-v2 and one under
-            # prompt-v3 are different events and the trace must tell them
-            # apart.
             "prompt_version": PROMPT_VERSION,
             "model": result.model if result is not None else None,
             "backend": result.backend if result is not None else None,
