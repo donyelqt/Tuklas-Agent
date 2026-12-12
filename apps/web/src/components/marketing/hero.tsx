@@ -10,33 +10,18 @@ const FOCUS =
 const EASE =
   "transition-[background-color,border-color,color,opacity] duration-150 ease-[cubic-bezier(.4,0,.2,1)]";
 
-/**
- * The hero is a two-column grid from `lg` up: the command-and-headline column
- * on the left, the tree panel on the right.
- *
- * The panel was briefly an absolutely positioned layer floating in the freed
- * right half. Measured, that overlapped the headline's box by 48px at 1440 and
- * 1280, because `max-w-3xl` is wider than the headline text actually needs and
- * the panel was anchored to the viewport edge rather than to a column. A grid
- * makes the collision impossible instead of tuning it away.
- */
 export function Hero() {
   return (
     <section
       id="top"
       className="relative flex min-h-[100dvh] scroll-mt-24 flex-col overflow-hidden bg-ink-0"
     >
-      {/* The animated dot field fills the section. It is the first child and
-          paints behind every later positioned layer. */}
+      {}
       <HeroBackdrop />
 
       <div className="mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 items-center gap-10 px-4 pt-24 pb-16 sm:px-6 lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-10 lg:px-8 lg:pb-24">
         <div className="relative z-10 flex flex-col gap-8 lg:pl-16">
-          {/* The lockup is a label, not a control. It used to be a row of
-              buttons labelled "Clone", which did nothing when pressed, so it
-              is now a plain span holding the mark, the wordmark and the
-              byline. The byline sits a step back in the ink ramp so it does
-              not compete with the name it credits. */}
+          {}
           <span className="flex min-h-11 items-center gap-3 font-mono text-[11px] uppercase tracking-[0.18em]">
             <BrandMark size={20} className="shrink-0" />
             <span className="text-ink-9">{hero.wordmark}</span>
