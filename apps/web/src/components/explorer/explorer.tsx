@@ -31,55 +31,24 @@ interface SourceState {
   source: NodeSource;
 }
 
-/**
- * The document explorer: the three panes of architecture.md section 7.
- *
- * The explorer is a CLIENT runtime. It is the browser, not a server, that
- * talks to the local API, which is what lets the route be a static export.
- *
- * Two rules shape the state handling:
- *
- * 1. A failure never becomes an empty pane. An unreachable API, a 404 and
- *    an empty document list are three different claims, and only the third
- *    one is an empty pane.
- * 2. The streamed steps are kept in the order the server sent them, and
- *    the terminal `done` event's AskResponse is the answer that is
- *    rendered, so the interface shows what the backend returned rather
- *    than a client-side reassembly of it.
- *
- * The loaded tree and the loaded source carry the id they belong to, so a
- * pane can tell "not loaded yet" from "loaded for something else". That
- * keeps the loading state DERIVED rather than a second set of flags that
- * has to be kept in step with the data.
- */
 export function Explorer() {
   const [documents, setDocuments] = useState<DocumentSummary[] | null>(null);
   const [documentId, setDocumentId] = useState("");
-  // Tree endpoint counts levels with root at level 1, so api.md's depth=3
-  // returns document -> title -> chapter and misses articles. This pane
-  // needs the Article level, so it asks for depth 5 and exposes the rest
-  // in the depth control.
+
   const [depth, setDepth] = useState(5);
   const [treeState, setTreeState] = useState<TreeState | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [sourceState, setSourceState] = useState<SourceState | null>(null);
   const [question, setQuestion] = useState("");
-  // One ask runtime, two views: the chat keeps the whole transcript; the
-  // explorer pane shows the latest turn. One list is what lets them share it.
+
   const [turns, setTurns] = useState<AskTurn[]>([]);
   const [asking, setAsking] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [sourceError, setSourceError] = useState<string | null>(null);
   const [apiUnreachable, setApiUnreachable] = useState(false);
-  // The header is a mode switcher, not a label: the same runtime renders as
-  // the three-pane explorer or a full-screen chat. Both panels stay mounted;
-  // the inactive one is `hidden` so a tab's aria-controls always names a real
-  // element. The discovery UI is identical in both modes.
+
   const [mode, setMode] = useState<"explorer" | "chat">("explorer");
-  // First client render reads the theme from the DOM, because the pre-paint
-  // script may already have set data-explorer-theme before this module loads.
-  // Server render has no DOM, so it defaults to dark; suppressHydrationWarning
-  // silences the one-frame icon gap.
+
   const initialTheme: "dark" | "light" = (() => {
     if (typeof window === "undefined") {
       return "dark";
@@ -99,12 +68,6 @@ export function Explorer() {
   })();
   const [theme, setTheme] = useState<"dark" | "light">(initialTheme);
 
-  // The effect writes the theme to the DOM and to storage. It never calls
-  // setState: the state is already correct from the render-time read above,
-  // so the effect only synchronizes the external systems that React does
-  // not own. It runs on mount and again after every toggle, and its cleanup
-  // removes the attribute when the explorer unmounts, so a client
-  // navigation back to the marketing route cannot inherit it.
   useEffect(() => {
     const root = document.documentElement;
     if (theme === "light") {
@@ -115,7 +78,7 @@ export function Explorer() {
     try {
       window.localStorage.setItem("tuklas-explorer-theme", theme);
     } catch {
-      // Storage can be unavailable; the theme still works for this visit.
+
     }
     return () => {
       root.removeAttribute("data-explorer-theme");
@@ -133,16 +96,13 @@ export function Explorer() {
     try {
       window.localStorage.setItem("tuklas-explorer-theme", next);
     } catch {
-      // Storage can be unavailable; the theme still works for this visit.
+
     }
     setTheme(next);
   }, [theme]);
-  // The transcript's turn counter. It lives in a ref because it is an
-  // identity, not a value the interface renders.
+
   const nextTurnId = useRef(1);
 
-  // The document list. It is loaded once on mount, and a failure here is
-  // the loud "the API is not reachable" state rather than an empty list.
   useEffect(() => {
     const controller = new AbortController();
     fetchDocuments(controller.signal)
@@ -192,8 +152,6 @@ export function Explorer() {
     return () => controller.abort();
   }, [documentId, depth]);
 
-  // The source of the selected node. A citation click and a tree click
-  // both land here, so the source pane behaves the same either way.
   useEffect(() => {
     if (selectedId === null) {
       return;
@@ -208,10 +166,7 @@ export function Explorer() {
         if (controller.signal.aborted) {
           return;
         }
-        // The source failure is its own state. It used to share the ask
-        // error, which meant a failed source fetch and a failed answer
-        // rendered the same banner, and the answer's own failure was
-        // shown twice.
+
         setSourceError(
           error instanceof ExplorerError
             ? error.failure.message
@@ -222,31 +177,22 @@ export function Explorer() {
   }, [selectedId]);
 
   const onSelectNode = useCallback((nodeId: string) => {
-    // The source of the previous node is cleared here, not in the fetch
-    // effect, because a failed fetch must not leave the previous node's
-    // text on screen next to the new node's failure.
+
     setSourceState(null);
     setSourceError(null);
     setSelectedId(nodeId);
   }, []);
 
   const onDocumentChange = useCallback((value: string) => {
-    // The selected node belongs to the document that was active.
-    // Switching documents clears it, and with it the source that was
-    // fetched for it.
+
     setSourceState(null);
     setSourceError(null);
     setSelectedId(null);
     setDocumentId(value);
   }, []);
 
-  // The in-flight ask, so a second question cancels the first instead of
-  // leaving two streams writing into the same transcript. One run at a
-  // time is also what the API's own contract expects.
   const activeAsk = useRef<AbortController | null>(null);
 
-  // A stream that is still running when the view goes away is cancelled,
-  // not left to call back into a component that is gone.
   useEffect(() => {
     return () => {
       activeAsk.current?.abort();
@@ -265,10 +211,7 @@ export function Explorer() {
       activeAsk.current?.abort();
       const controller = new AbortController();
       activeAsk.current = controller;
-      // The turn id is the transcript's key. A retry REUSES the id of the
-      // turn it replaces, so the failed turn is answered in place rather
-      // than joined by a second copy of the same question. A new question
-      // takes the next id, so the two can never collide.
+
       const turnId = retryOf ?? nextTurnId.current;
       if (retryOf === null) {
         nextTurnId.current += 1;
@@ -290,9 +233,7 @@ export function Explorer() {
         }
         return current.map((turn) => (turn.id === retryOf ? fresh : turn));
       });
-      // The question stays in the explorer's input field: there it is the
-      // one place the question is written down. The chat clears its own
-      // field when it sends, because there the transcript is the record.
+
       streamAsk(
         { document_id: documentId, question: trimmed },
         {
@@ -329,11 +270,7 @@ export function Explorer() {
         controller.signal,
       ).catch((error: unknown) => {
         if (controller.signal.aborted) {
-          // The run was cancelled because a newer question replaced it.
-          // The turn stays on the transcript, marked as superseded, so the
-          // transcript does not show a question that was never answered.
-          // A run cancelled by unmount is not marked: there is no
-          // transcript left to mark it in.
+
           if (activeAsk.current !== controller) {
             setTurns((current) =>
               current.map((turn) =>
