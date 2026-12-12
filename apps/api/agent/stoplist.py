@@ -16,7 +16,6 @@ counter still increments so it cannot loop.
 
 from __future__ import annotations
 
-#: FTS5 default English stopwords (sqlite fts5 docs, verbatim).
 _FTS5_DEFAULT_STOPWORDS: frozenset[str] = frozenset(
     {
         "a",
@@ -42,7 +41,6 @@ _FTS5_DEFAULT_STOPWORDS: frozenset[str] = frozenset(
     }
 )
 
-#: Label/filler words that name a construct rather than describe it.
 _LABEL_WORDS: frozenset[str] = frozenset(
     {
         "said",
@@ -53,26 +51,8 @@ _LABEL_WORDS: frozenset[str] = frozenset(
     }
 )
 
-#: Binding stoplist (retrieval.md §3): FTS5 defaults + label words.
 STOPLIST: frozenset[str] = _FTS5_DEFAULT_STOPWORDS | _LABEL_WORDS
 
-#: The version id of the list above.
-#:
-#: The list is "versioned in code, not ad hoc" (retrieval.md §3), and a
-#: list that is versioned in code but not NAMED is not versioned at all:
-#: a run record that pins a "stoplist version" has to name a version the
-#: code actually has, or the record describes a list nobody can identify.
-#:
-#: The id covers the WHOLE list - the FTS5 default stopwords AND the
-#: label/filler words - because both are in :data:`STOPLIST` and the
-#: broaden-retry drops both. A change to either part changes what the
-#: retry drops, so it changes the version.
-#:
-#: The name is a label, not an enumeration: it says which list the code
-#: has, and the constant's definition says what that list is. The run
-#: config checker compares the config's pinned version against THIS
-#: constant, so a config naming a version the code does not have is
-#: refused rather than recorded.
 STOPLIST_VERSION: str = "fts5-english-v1"
 
 
@@ -100,15 +80,7 @@ def broaden(query: str) -> str:
     if kept:
         return " ".join(kept)
     if tokens:
-        # Every token was a stopword. Returning the longest one would hand the
-        # caller a stopword-only query, which is WORSE than the original: a
-        # stopword like "the" occurs in ~2268 of the corpus nodes, so the
-        # min-max-normalized lex component gives the top hit lex=1.0 and the
-        # gate passes on a query that means nothing. The original query is the
-        # honest answer here - it is what the caller already tried.
         return query
-    # Empty input: nothing to broaden to. Return the original so the caller's
-    # budget still accounts for the attempt rather than silently skipping.
     return query
 
 
@@ -136,5 +108,4 @@ def identifier_query(query: str) -> str:
     labels = identifier_labels(query)
     if not labels:
         return ""
-    # Order is stable (extract_labels preserves it) and duplicates are gone.
     return " ".join(labels)
