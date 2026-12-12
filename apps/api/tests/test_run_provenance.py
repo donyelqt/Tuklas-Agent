@@ -87,7 +87,6 @@ def _write_pdf(path: Path) -> None:
 
 @pytest.fixture(scope="module")
 def corpus(tmp_path_factory: pytest.TempPathFactory) -> Any:
-    """A synthetic document, ingested, indexed, ready to query."""
     from apps.api.ingestion.service import ingest_pdf
     from apps.api.retrieval.index import build_indexes
 
@@ -139,13 +138,6 @@ def test_score_nodes_reports_the_per_document_lex_path(corpus: Any) -> None:
 def test_score_nodes_reports_the_fts5_fallback_when_the_artifact_is_absent(
     corpus: Any,
 ) -> None:
-    """With no usable artifact, the layer reports the fallback — itself.
-
-    The point of the reporting contract: the caller does not stat the
-    file to decide. Here the artifact exists on disk in the fixture's
-    index root for OTHER paths, but this document has none, and the
-    layer's answer tracks what actually ran.
-    """
     import os
 
     artifact = Path(corpus["index_root"]) / corpus["doc_id"] / "bm25.json"
@@ -169,10 +161,6 @@ def test_score_nodes_reports_the_fts5_fallback_when_the_artifact_is_absent(
 
 
 def test_a_stale_artifact_falls_back_and_reports_it(corpus: Any) -> None:
-    """An artifact under an old tokenizer version is not usable, and the
-    layer's report says the scores came from the fallback — which is the
-    fact a reader of the run row needs, because the artifact's PRESENCE
-    alone would have suggested otherwise."""
     artifact = Path(corpus["index_root"]) / corpus["doc_id"] / "bm25.json"
     saved = artifact.read_bytes()
     stale = json.loads(saved.decode("utf-8"))
@@ -190,7 +178,6 @@ def test_a_stale_artifact_falls_back_and_reports_it(corpus: Any) -> None:
 
 
 def test_format_lex_path_renders_both_forms() -> None:
-    """The rendered form is self-describing, per path."""
     per_doc = scoring.format_lex_path(
         scoring.LexPathInfo(
             path=scoring.LEX_PATH_PER_DOCUMENT_BM25,
@@ -205,12 +192,6 @@ def test_format_lex_path_renders_both_forms() -> None:
 
 
 def test_the_instrument_constants_distinguish_the_two_instruments() -> None:
-    """The current and old instrument names are distinct versioned ids.
-
-    The current one is what the harness records; the old one is named
-    for the record only — no code path uses it — so a reader of an old
-    run row has a name for what those numbers were measured over.
-    """
     assert RETRIEVAL_INSTRUMENT_ANSWER_NODE_UNION == "answer-node-union-v1"
     assert RETRIEVAL_INSTRUMENT_WHOLE_QUESTION_SEARCH == "whole-question-search-v0"
     assert (
@@ -271,10 +252,6 @@ def _provenance_runner(corpus: Any) -> Any:
 def test_a_new_run_records_the_instrument_and_the_layer_reported_lex_paths(
     corpus: Any,
 ) -> None:
-    """A run recorded after the change carries BOTH facts, and the lex
-    paths are what the retrieval layer actually reported for this
-    corpus — verified against ``score_nodes``'s own report, not against
-    a re-stat by the test."""
     runner = _provenance_runner(corpus)
     outcome = runner.run(_provenance_dataset())
 
@@ -337,8 +314,6 @@ def _insert_legacy_run(db_path: str, evaluation_id: str) -> None:
 
 
 def test_a_legacy_run_reads_as_not_recorded_for_both_fields(corpus: Any) -> None:
-    """NULL is the sentinel: passed through as NULL, never as an empty
-    string, never as a path name, never back-filled."""
     evaluation_id = "eval_legacy01"
     _insert_legacy_run(corpus["db_path"], evaluation_id)
 
@@ -358,8 +333,6 @@ def test_a_legacy_run_reads_as_not_recorded_for_both_fields(corpus: Any) -> None
 
 
 def test_a_new_run_that_records_no_lex_path_writes_null_not_an_empty_list() -> None:
-    """Not-recorded and recorded-empty are DIFFERENT facts, and the store
-    keeps them distinct: ``lex_paths=None`` writes SQL NULL, never "[]"."""
     import tempfile
 
     from apps.api.ingestion import db as ingestion_db
