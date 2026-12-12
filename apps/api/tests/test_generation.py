@@ -60,14 +60,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 COPY_TS = REPO_ROOT / "apps" / "web" / "src" / "lib" / "copy.ts"
 GENERATION_DIR = REPO_ROOT / "apps" / "api" / "generation"
 
-#: The four advice phrases, as the contract states them. Compared
-#: case-insensitively, so the test does not pin the constant's casing.
 ADVICE_PHRASE_SET = frozenset({"you should", "i advise", "your case", "you must"})
-
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 
 def _web_disclaimer() -> str:
@@ -334,11 +327,6 @@ def _contains_any(text: str, alternatives: tuple[str, ...]) -> bool:
     return any(alternative in lowered for alternative in alternatives)
 
 
-# ---------------------------------------------------------------------------
-# 1. The prompt renders the evidence, in order, in full
-# ---------------------------------------------------------------------------
-
-
 def test_generation_prompt_renders_evidence_in_order() -> None:
     """Every context part is rendered, in the Context Builder's order, uncut.
 
@@ -367,7 +355,6 @@ def test_generation_prompt_renders_evidence_in_order() -> None:
 
     assert isinstance(prompt, str) and prompt.strip(), "the rendered prompt is empty"
 
-    # 1. Nothing is dropped and nothing is cut: every part's FULL text is in.
     for part in parts:
         text = str(part["text"])
         assert text in prompt, (
@@ -375,24 +362,16 @@ def test_generation_prompt_renders_evidence_in_order() -> None:
             "generation must not truncate the evidence"
         )
 
-    # 2. Nothing is reordered: the parts appear in the order given.
     positions = [prompt.index(str(part["text"])) for part in parts]
     assert positions == sorted(positions), (
         "the rendered prompt reordered the evidence parts; the order is the "
         "Context Builder's to set (retrieval.md sec 5)"
     )
 
-    # 3. The sentinel of the long part is intact at both ends — a clipped
-    #    passage would lose its tail.
     long_text = str(parts[1]["text"])
     assert long_text.startswith("PART-BETA START")
     assert long_text.endswith("PART-BETA END")
     assert "PART-BETA END" in prompt
-
-
-# ---------------------------------------------------------------------------
-# 2. The prompt states the binding constraints and carries the disclaimer
-# ---------------------------------------------------------------------------
 
 
 def test_generation_prompt_states_the_constraints() -> None:
@@ -420,14 +399,12 @@ def test_generation_prompt_states_the_constraints() -> None:
     )
     lowered = prompt.lower()
 
-    # (a) answer only from the evidence given.
     assert "evidence" in lowered, "the prompt never tells the model to use the evidence"
     assert _contains_any(
         lowered,
         ("only", "strictly", "solely", "exclusively", "no other source", "not invent"),
     ), "the prompt does not restrict the answer to the evidence given"
 
-    # (b) every factual sentence carries a [n] citation.
     has_bracket_n = re.search(r"\[\s*n\s*\]", prompt, flags=re.IGNORECASE) is not None
     has_bracket_number = re.search(r"\[\s*\d+\s*\]", prompt) is not None
     mentions_citation = "cite" in lowered or "citation" in lowered
@@ -436,7 +413,6 @@ def test_generation_prompt_states_the_constraints() -> None:
         "the prompt does not state the [n] citation form for a factual sentence"
     )
 
-    # (c) refuse when the evidence does not answer the question.
     assert _contains_any(
         lowered,
         (
@@ -449,16 +425,10 @@ def test_generation_prompt_states_the_constraints() -> None:
         ),
     ), "the prompt does not state the refusal behaviour when the evidence is silent"
 
-    # (d) the persistent disclaimer, verbatim.
     assert disclaimer in prompt, (
         "the rendered prompt does not carry the persistent disclaimer wording "
         "from apps/web/src/lib/copy.ts"
     )
-
-
-# ---------------------------------------------------------------------------
-# 3. The advice blocklist trips on the four phrases — and only on them
-# ---------------------------------------------------------------------------
 
 
 def test_generation_blocklist_trips_on_the_four_phrases() -> None:
@@ -490,12 +460,10 @@ def test_generation_blocklist_trips_on_the_four_phrases() -> None:
                 f"find_advice reported an unknown phrase {phrase!r}"
             )
 
-    # Case-insensitive.
     assert contains_advice("YOU SHOULD appeal.")
     assert contains_advice("You Should appeal.")
     assert contains_advice("you must comply.")
 
-    # Robust to surrounding punctuation and quoting.
     punctured = [
         '"You should," the court wrote.',
         "The note said: 'I advise' in 1950.",
@@ -506,7 +474,6 @@ def test_generation_blocklist_trips_on_the_four_phrases() -> None:
     for sample in punctured:
         assert contains_advice(sample), f"punctuation defeated the oracle: {sample!r}"
 
-    # Ordinary legal prose must not trip the oracle.
     innocent = [
         "Article 1318 requires that the demand for payment be in writing.",
         "The obligation to pay the price arises upon tender of delivery.",
@@ -517,11 +484,6 @@ def test_generation_blocklist_trips_on_the_four_phrases() -> None:
     for sample in innocent:
         assert not contains_advice(sample), f"the oracle fired on ordinary prose: {sample!r}"
         assert find_advice(sample) == [], f"find_advice fired on ordinary prose: {sample!r}"
-
-
-# ---------------------------------------------------------------------------
-# 4. The blocklist is the SINGLE oracle, and the service refuses on it
-# ---------------------------------------------------------------------------
 
 
 def test_generation_blocklist_catches_the_plural_and_the_contraction() -> None:
@@ -543,8 +505,6 @@ def test_generation_blocklist_catches_the_plural_and_the_contraction() -> None:
     ):
         assert contains_advice(text), f"the oracle missed {text!r}"
 
-    # The matcher must still not trip on a longer word that merely contains
-    # the phrase, and not on ordinary legal prose.
     for text in (
         "your casesick analysis",
         "shoulding a party",
@@ -570,7 +530,6 @@ def test_generation_blocklist_is_the_single_oracle() -> None:
     except ImportError as exc:  # pragma: no cover - the RED phase
         pytest.fail(f"the generation package is not importable: {exc}")
 
-    # (a) The interface exposes the ADR-004 surface the service calls.
     assert callable(getattr(LLMInterface, "generate", None)), (
         "LLMInterface does not expose generate()"
     )
@@ -578,14 +537,10 @@ def test_generation_blocklist_is_the_single_oracle() -> None:
         "LLMInterface does not expose generate_stream()"
     )
 
-    # (b) The oracle knows exactly the four contract phrases.
     assert {phrase.lower() for phrase in ADVICE_PHRASES} == set(ADVICE_PHRASE_SET), (
         "the advice oracle does not carry exactly the four contract phrases"
     )
 
-    # (c) No second copy of the phrases in executable code. The blocklist owns
-    #     them; any other module that names them must read them from the
-    #     oracle, so the two cannot drift apart.
     if not GENERATION_DIR.is_dir():
         pytest.fail(f"the generation package directory is missing: {GENERATION_DIR}")
     blocklist_path = GENERATION_DIR / "blocklist.py"
@@ -603,16 +558,12 @@ def test_generation_blocklist_is_the_single_oracle() -> None:
         code = " ".join(_code_strings(module_path)).lower()
         named = [phrase for phrase in ADVICE_PHRASE_SET if phrase in code]
         if len(named) < 2:
-            # A single incidental mention in a prompt instruction is prose,
-            # not a duplicated oracle. A LIST of phrases is a second copy.
             continue
         assert _reads_the_blocklist(module_path), (
             f"{module_path.name} names the advice phrases {named} in code instead of "
             "reading them from the oracle; the blocklist is the single source"
         )
 
-    # (d) The service refuses on the oracle: an answer containing an advice
-    #     phrase yields the uniform refusal shape, never a partial answer.
     advice_answer = "You should file a claim within one year of the demand."
     fake = _FakeLLM(advice_answer)
     service = GenerationService(cast("LLMInterface", fake))
@@ -635,8 +586,6 @@ def test_generation_blocklist_is_the_single_oracle() -> None:
         "the advice-bearing text was shipped instead of a refusal"
     )
 
-    # The refusal has the SAME SHAPE as a gate failure (api.md sec 3): the
-    # same empty citation list, the same insufficient flag, the same wording.
     gate_failure = service.answer(
         _context(),
         "What does Article 1318 require?",
@@ -644,10 +593,6 @@ def test_generation_blocklist_is_the_single_oracle() -> None:
         _evidence(),
         gate_passed=False,
     )
-    # The advice refusal additionally carries the PROVIDER'S token counts:
-    # the backend measured that run, so discarding a real measurement to
-    # publish an estimate would make the record less true than the backend's.
-    # The gate failure has no counts, because no model ran for it.
     extra = set(result.keys()) - set(gate_failure.keys())
     assert extra == {"prompt_tokens", "completion_tokens"}, (
         f"the advice refusal differs from the gate failure by {extra}"
@@ -656,10 +601,6 @@ def test_generation_blocklist_is_the_single_oracle() -> None:
         assert result[key] == gate_failure[key], (
             f"the advice refusal differs from the gate failure on {key!r}"
         )
-    # The MODEL differs, and it must: the advice refusal came from a model
-    # that ran, so it names it; the gate failure never called a model, so it
-    # names none. A record that named a model for a run that never happened
-    # could not tell a generated answer from a canned abstention.
     assert result["model"] == "fake-model"
     assert gate_failure["model"] is None
     assert result["citations"] == gate_failure["citations"] == []
@@ -670,11 +611,6 @@ def test_generation_blocklist_is_the_single_oracle() -> None:
     assert result["answer_markdown"] == CANNED_ABSTENTION, (
         "the advice refusal does not carry the uniform canned abstention wording"
     )
-
-
-# ---------------------------------------------------------------------------
-# 5. Citation assembly
-# ---------------------------------------------------------------------------
 
 
 def test_generation_citations_shape() -> None:
@@ -694,8 +630,6 @@ def test_generation_citations_shape() -> None:
         {"node_id": "node_civil-code-public_article_1318", "text": "alpha text", "score": 0.91},
         {"node_id": "node_civil-code-public_article_1319", "text": "beta text", "score": 0.55},
         {"node_id": "node_civil-code-public_article_1320", "text": "gamma text", "score": 0.20},
-        # A part whose node is NOT in the evidence set: it must not be cited
-        # with a page span.
         {"node_id": "node_ghost_article_9999", "text": "delta text", "score": 0.10},
     ]
     evidence = _evidence()
@@ -716,13 +650,11 @@ def test_generation_citations_shape() -> None:
             "a citation carries an empty label"
         )
 
-    # n starts at 1 and rises with the rendered order.
     numbers = [int(citation["n"]) for citation in citations]
     assert numbers[0] == 1, "the citation numbering does not start at 1"
     assert numbers == sorted(numbers), "the citation numbers are not in the rendered order"
     assert len(set(numbers)) == len(numbers), "the citation numbers repeat"
 
-    # The order follows the evidence as it was rendered.
     cited_ids = [str(citation["node_id"]) for citation in citations]
     backed = [node_id for node_id in cited_ids if node_id in evidence_ids]
     expected_order = [
@@ -732,7 +664,6 @@ def test_generation_citations_shape() -> None:
         "the citations are not in the order the evidence was rendered"
     )
 
-    # The page span comes from the EVIDENCE (the parts carry none).
     by_id = {str(citation["node_id"]): citation for citation in citations}
     alpha = by_id.get("node_civil-code-public_article_1318")
     assert alpha is not None, "a kept, cited node produced no citation"
@@ -743,7 +674,6 @@ def test_generation_citations_shape() -> None:
             "the fixture is wrong: the context parts must carry no page span"
         )
 
-    # A node outside the evidence set is never given an invented page span.
     for citation in citations:
         node_id = str(citation["node_id"])
         if node_id not in evidence_ids:
@@ -751,11 +681,6 @@ def test_generation_citations_shape() -> None:
                 f"a node outside the evidence set ({node_id}) was cited with an "
                 "invented page span"
             )
-
-
-# ---------------------------------------------------------------------------
-# 6. The refusal shape
-# ---------------------------------------------------------------------------
 
 
 def test_generation_citation_numbers_match_the_prompt() -> None:
@@ -772,7 +697,7 @@ def test_generation_citation_numbers_match_the_prompt() -> None:
 
     parts = [
         {"node_id": "A", "text": "alpha", "score": 1.0},
-        {"node_id": "B", "text": "beta", "score": 0.9},  # NOT in the evidence
+        {"node_id": "B", "text": "beta", "score": 0.9},
         {"node_id": "C", "text": "gamma", "score": 0.8},
     ]
     evidence = {
@@ -784,7 +709,6 @@ def test_generation_citation_numbers_match_the_prompt() -> None:
     prompt = render_prompt({"parts": parts}, "q", ["q"], disclaimer="d")
     citations = assemble_citations(parts, evidence)
 
-    # The prompt's own numbering.
     prompt_numbers: dict[str, int] = {}
     for line in prompt.splitlines():
         if line.startswith("["):
@@ -792,15 +716,12 @@ def test_generation_citation_numbers_match_the_prompt() -> None:
             node_id = rest.split("node_id:")[-1].strip()
             prompt_numbers[node_id] = int(number[1:])
 
-    # Every citation's n is the number the prompt showed for that node.
     for citation in citations:
         assert citation["n"] == prompt_numbers[citation["node_id"]], (
             f"{citation['node_id']} is [{citation['n']}] in the citations but "
             f"[{prompt_numbers[citation['node_id']]}] in the prompt"
         )
-    # The skipped part gets no citation, and no page span is invented.
     assert all(c["node_id"] != "B" for c in citations)
-    # The gap is preserved: C keeps the prompt's number 3.
     c_c = next(c for c in citations if c["node_id"] == "C")
     assert c_c["n"] == 3
 
@@ -839,11 +760,6 @@ def test_generation_refusal_shape() -> None:
     assert result["insufficient"]
 
 
-# ---------------------------------------------------------------------------
-# 7. A dead backend is a typed 503
-# ---------------------------------------------------------------------------
-
-
 def test_generation_llm_unavailable_is_503() -> None:
     """An unreachable backend raises LLM_UNAVAILABLE / 503 (ADR-004).
 
@@ -875,11 +791,6 @@ def test_generation_llm_unavailable_is_503() -> None:
         assert payload["error"]["message"], "the LLM_UNAVAILABLE error carries no message"
 
 
-# ---------------------------------------------------------------------------
-# 8. Every result records the model, backend, temperature and seed
-# ---------------------------------------------------------------------------
-
-
 def test_generation_records_model_backend_temperature_seed() -> None:
     """ADR-004: model id + backend + temperature + seed are recorded.
 
@@ -893,12 +804,10 @@ def test_generation_records_model_backend_temperature_seed() -> None:
     except ImportError as exc:  # pragma: no cover - the RED phase
         pytest.fail(f"the generation package is not importable: {exc}")
 
-    # (a) The interface exposes the ADR-004 surface.
     assert callable(getattr(LLMInterface, "generate", None)), (
         "LLMInterface does not expose generate()"
     )
 
-    # (b) The result object records all four.
     recorded = GenerationResult(
         text="An answer.",
         model="qwen2.5:3b",
@@ -913,7 +822,6 @@ def test_generation_records_model_backend_temperature_seed() -> None:
     assert recorded.temperature == 0.0
     assert recorded.seed == 42
 
-    # (c) The service reports all four on the answer it returns.
     fake = _FakeLLM(
         "Article 1318 provides that the demand for payment must be in writing [1].",
         model="recorded-model",
@@ -942,11 +850,6 @@ def test_generation_records_model_backend_temperature_seed() -> None:
         assert tokens_source in {"estimated", "provider"}, (
             f"an unknown tokens_source value: {tokens_source!r}"
         )
-
-
-# ---------------------------------------------------------------------------
-# 9. A dead backend never degrades into a fake answer
-# ---------------------------------------------------------------------------
 
 
 def test_generation_stream_yields_the_providers_deltas() -> None:
@@ -1004,7 +907,6 @@ def test_generation_stream_yields_the_providers_deltas() -> None:
         {"kept": [{"node_id": "n1", "title": "t", "page_start": 1, "page_end": 1}]},
         gate_passed=True,
     )
-    # The deltas travel with the answer, individually.
     assert result["stream"] == ["The ", "answer ", "is ", "here."]
     assert "".join(result["stream"]) == result["answer_markdown"]
 
@@ -1055,12 +957,6 @@ def test_generation_ask_trace_records_the_run(
     from apps.api.agent import graph as graph_module
     from apps.api.agent.ask import run_ask
 
-    # The model-free stub, so the test exercises the TRACE and needs no
-    # model. Without this the ask resolves the real local backend, and the
-    # test then fails with a 503 LLM_UNAVAILABLE wherever no ollama is
-    # running -- which is every CI runner. The test's own comment below
-    # already says the run parameters are absent "the model-free generator
-    # runs no model", so the stub is what this test was written against.
     monkeypatch.setattr(ask_module, "_default_generator", StubGenerator)
     monkeypatch.setattr(graph_module, "_default_generator", StubGenerator)
 
@@ -1079,9 +975,6 @@ def test_generation_ask_trace_records_the_run(
     row = rows[-1]
     assert row["document_id"] == civil_code.doc_id
     assert row["question"] == "What are the requisites of contracts?"
-    # The run record. The model-free generator runs no model, so the run
-    # parameters are absent - but the columns exist and the row is complete
-    # in the observable facts.
     columns = set(row.keys())
     for column in (
         "model",
@@ -1101,7 +994,6 @@ def test_generation_ask_trace_records_the_run(
     assert row["iterations"] == response["iterations"]
     assert row["insufficient"] == (1 if response["insufficient"] else 0)
     assert row["latency_ms"] >= 0
-    # The evidence ids are recorded, so the run names what it answered from.
     import json
 
     assert json.loads(row["evidence_ids"]) == list(response["evidence_ids"])
@@ -1119,23 +1011,18 @@ def test_generation_the_real_generator_is_the_default() -> None:
     from apps.api.generation.config import generator_from_env
     from apps.api.generation.service import GenerationService
 
-    # The default resolves to a generator built from the CONFIG, not the
-    # stub.
     default = ask_module._default_generator()
     assert not isinstance(default, StubGenerator), (
         "the ask surface must not default to the model-free stub"
     )
-    # The configured generator exposes the backend it will talk to.
     backend = cast("GenerationService", default).llm
     assert backend.backend == "ollama"
     assert backend.temperature == 0.0
     assert backend.seed == 42
 
-    # The graph's own default is the same.
     graph_default = graph_module._default_generator()
     assert not isinstance(graph_default, StubGenerator)
 
-    # And the configured generator honours the environment.
     import os
 
     os.environ["TUKLAS_LLM_MODEL"] = "a-different-model"
@@ -1165,8 +1052,6 @@ def test_generation_the_service_never_returns_an_empty_answer() -> None:
             stop: list[str] | None = None,
             max_tokens: int | None = None,
         ) -> GenerationResult:
-            # A backend that answers with an empty body must not be able to
-            # produce a successful-looking answer.
             raise AssertionError("the interface must reject an empty response")
 
     service = GenerationService(cast("LLMInterface", _EmptyLLM()))
@@ -1208,8 +1093,8 @@ def test_generation_a_partial_token_count_is_not_published_as_measured() -> None
                 backend="ollama",
                 temperature=0.0,
                 seed=42,
-                prompt_tokens=None,  # the backend reported none
-                completion_tokens=12,  # but it reported this one
+                prompt_tokens=None,
+                completion_tokens=12,
             )
 
     service = GenerationService(cast("LLMInterface", _HalfReportingLLM()))
@@ -1220,10 +1105,7 @@ def test_generation_a_partial_token_count_is_not_published_as_measured() -> None
         {"kept": [{"node_id": "n1", "title": "t", "page_start": 1, "page_end": 1}]},
         gate_passed=True,
     )
-    # Not "provider": the counts are incomplete, so the label must not claim
-    # the backend reported them.
     assert result["tokens_source"] != "provider"
-    # And the counts are not published as a hard zero.
     assert result["prompt_tokens"] is None
     assert result["completion_tokens"] == 12
 
@@ -1260,11 +1142,6 @@ def test_generation_never_degrades_to_a_fake_answer() -> None:
         "answer from nothing"
     )
     assert getattr(error, "status", None) == 503
-
-
-# ---------------------------------------------------------------------------
-# 10. The real local model (opt-in)
-# ---------------------------------------------------------------------------
 
 
 @pytest.mark.skipif(
