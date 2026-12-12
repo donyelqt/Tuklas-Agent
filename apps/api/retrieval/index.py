@@ -44,18 +44,11 @@ from pathlib import Path
 from apps.api.ingestion import db, errors
 from apps.api.retrieval import normalizer
 
-#: Repo-relative root for persisted per-document indexes.
 INDEX_ROOT = Path("data/indexes")
 
-#: Node types whose BODY TEXT forms the BM25 corpus (retrieval.md §2:
-#: "leaf-node bodies + section-intro nodes"). A section node is included only
-#: when it carries its own intro text — the tree builder stores container
-#: preambles in the section node's text field, so non-empty text == intro.
 _LEAF_TYPES: frozenset[str] = frozenset({"article", "subsection", "page"})
 _SECTION_INTRO_TYPES: frozenset[str] = frozenset({"section"})
 
-#: BM25 params (retrieval.md §2 defaults). Persisted into bm25.json AND loaded
-#: at query time — this is the runtime-truth lex model, not just an eval record.
 _BM25_PARAMS = {"k1": 1.5, "b": 0.75}
 
 
@@ -134,8 +127,6 @@ def _label_index_rows(
         own = own_of[node_id]
         if own is not None:
             levels[own[0]] = own[1]
-        # Ancestor identities, inherited at the container level. The walk is
-        # bounded by the tree depth and visits each ancestor once.
         parent = parent_of.get(node_id)
         visited: set[str] = set()
         while parent is not None and parent in node_by_id and parent not in visited:
@@ -166,7 +157,6 @@ def build_indexes(
 
         nodes = list(_iter_nodes(conn, doc_id))
 
-        # --- 1. FTS5: rebuild rows for this doc --------------------------
         conn.execute(
             "CREATE VIRTUAL TABLE IF NOT EXISTS node_fts USING fts5("
             "node_id UNINDEXED, title, text, tokenize='porter ascii')"
@@ -181,11 +171,6 @@ def build_indexes(
             [(str(r["id"]), str(r["title"]), str(r["text"])) for r in nodes],
         )
 
-        # --- 2. Identifier index ------------------------------------------
-        # The level column records HOW the node carries the label: 1.0 when it
-        # OWNS the label (the node's own heading), 0.5 when it inherits it from
-        # an ancestor. The level is what makes "art 1318" resolve to one node
-        # at 1.0 rather than to the whole subtree under it.
         conn.execute(
             "CREATE TABLE IF NOT EXISTS ident_index ("
             "document_id TEXT NOT NULL,"
@@ -194,9 +179,6 @@ def build_indexes(
             " level REAL NOT NULL DEFAULT 1.0,"
             " PRIMARY KEY (document_id, normalized_label, node_id))"
         )
-        # A pre-existing table from an earlier build has no level column; the
-        # index is rebuilt from the tree on every ingest, so migrating it in
-        # place is enough and no data can be lost.
         columns = {
             str(row["name"]) for row in conn.execute("PRAGMA table_info(ident_index)")
         }
@@ -212,16 +194,6 @@ def build_indexes(
             _label_index_rows(doc_id, nodes),
         )
 
-        # --- 3. BM25 corpus: leaf bodies + section-intro texts -------------
-        # The corpus text is the node's stored body text AS IS, heading line
-        # included (ADR-007). The parser puts the heading at the start of the
-        # body, and for many nodes the heading IS the provision, so the
-        # heading's words are part of the document's lexical surface. The §3
-        # disjointness rule is a QUERY-side rule: the query's identifier
-        # tokens are stripped from the lex and title inputs, so an identifier
-        # term fires in exactly one component. A heading's ordinary words can
-        # fire in lex and title together, and the measurement behind that
-        # decision is in ADR-007.
         corpus: list[tuple[str, str]] = []
         for row in nodes:
             if in_lex_corpus(str(row["type"]), str(row["text"])):
@@ -246,14 +218,9 @@ def persist_bm25(
     from apps.api.retrieval.scoring import tokenize_for_bm25
 
     corpus_tokens = [tokenize_for_bm25(text) for _, text in corpus_docs]
-    # BM25Okapi requires a non-empty vocabulary; pad an all-empty corpus with a
-    # placeholder token so the persisted doc_ids/vocab stay aligned.
     if corpus_tokens and all(not toks for toks in corpus_tokens):
         corpus_tokens = [["\x00"]] * len(corpus_tokens)
     if corpus_tokens:
-        # Validate the params build a real rank-bm25 model here, at index time
-        # (retrieval.md §2: the persisted artifact must reproduce with
-        # BM25Okapi(corpus, k1=1.5, b=0.75) without retokenizing).
         from rank_bm25 import BM25Okapi
 
         BM25Okapi(corpus_tokens, k1=_BM25_PARAMS["k1"], b=_BM25_PARAMS["b"])
