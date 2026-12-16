@@ -23,6 +23,7 @@ from typing import Any
 from apps.api.agent.state import AgentState
 from apps.api.ingestion import errors
 from apps.api.retrieval.api import (
+    EVIDENCE_MIN_TEXT_CHARS,
     expand_context,
     follow_reference,
     get_parent,
@@ -31,8 +32,6 @@ from apps.api.retrieval.api import (
     list_children,
     search_nodes,
 )
-
-EVIDENCE_MIN_TEXT_CHARS = 50
 
 
 def _db_kwarg(state: AgentState) -> dict[str, Any]:
