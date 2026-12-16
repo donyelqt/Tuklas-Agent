@@ -22,11 +22,17 @@ from __future__ import annotations
 
 from typing import Any
 
+from apps.api.retrieval.evidence_item import EvidenceItem
+
 DEFAULT_BUDGET_CHARS = 12000
 
 
 def _item_field(item: Any, key: str, default: Any = None) -> Any:
-    return item.get(key, default)
+    if isinstance(item, EvidenceItem):
+        return getattr(item, key, default)
+    if isinstance(item, dict):
+        return item.get(key, default)
+    return default
 
 
 def _item_id(item: Any) -> str:
@@ -54,7 +60,7 @@ def _item_position(item: Any) -> int:
 
 
 def _is_item(obj: Any) -> bool:
-    return isinstance(obj, dict) and "node_id" in obj
+    return isinstance(obj, EvidenceItem | dict) and bool(_item_field(obj, "node_id"))
 
 
 def _gate_node_ids(evidence: dict[str, Any]) -> set[str]:
@@ -119,9 +125,7 @@ def build_context(
     if budget_chars < 0:
         raise ValueError(f"budget_chars must be >= 0, got {budget_chars}")
 
-    items = sorted(
-        (item for item in evidence.get("kept", []) if _is_item(item)), key=_sort_key
-    )
+    items = sorted((item for item in evidence.get("kept", []) if _is_item(item)), key=_sort_key)
     protected_ids = _protected_ids(evidence, items)
     texts = {id(item): _item_text(item) for item in items}
     total = sum(len(texts[id(item)]) for item in items)
@@ -161,9 +165,7 @@ def build_context(
 
     selected = list(items)
     while total > budget_chars:
-        evictable = [
-            item for item in selected if _item_id(item) not in protected_ids
-        ]
+        evictable = [item for item in selected if _item_id(item) not in protected_ids]
         if not evictable:
             break
         victim = min(evictable, key=_evict_key)
