@@ -35,6 +35,7 @@ _LOG = logging.getLogger(__name__)
 
 __all__ = [
     "EVIDENCE_KEEP_TOP",
+    "EVIDENCE_MIN_TEXT_CHARS",
     "SUPPORT_THRESHOLD",
     "evidence_rank_key",
     "expand_context",
