@@ -24,6 +24,7 @@ from typing import Any, ParamSpec, TypeVar
 from apps.api.ingestion import db, errors
 from apps.api.ingestion.service import DB_PATH as _INGEST_DB_PATH
 from apps.api.retrieval import normalizer
+from apps.api.retrieval.evidence_item import EvidenceItem
 from apps.api.retrieval.scoring import (
     WEIGHT_DEFAULTS,
     ScoredNode,
@@ -86,9 +87,7 @@ def evidence_eligible(
     to hits, and the agent applies it to inspected nodes; the agent's nodes do
     not carry the identifier flag, so their check passes the default.
     """
-    return page_start is not None and (
-        identified or len(text) >= EVIDENCE_MIN_TEXT_CHARS
-    )
+    return page_start is not None and (identified or len(text) >= EVIDENCE_MIN_TEXT_CHARS)
 
 
 def _result_ids(result: Any) -> list[str]:
@@ -123,7 +122,6 @@ def _result_ids(result: Any) -> list[str]:
 
 
 def _logged(tool_name: str) -> Callable[[Callable[_P, _R]], Callable[_P, _R]]:
-
     def decorate(fn: Callable[_P, _R]) -> Callable[_P, _R]:
         signature = inspect.signature(fn)
 
@@ -132,9 +130,7 @@ def _logged(tool_name: str) -> Callable[[Callable[_P, _R]], Callable[_P, _R]]:
             started = time.perf_counter()
             try:
                 bound = signature.bind(*args, **kwargs)
-                call_args: dict[str, Any] = {
-                    name: value for name, value in bound.arguments.items()
-                }
+                call_args: dict[str, Any] = {name: value for name, value in bound.arguments.items()}
             except TypeError:
                 call_args = {"args": repr(args), "kwargs": repr(kwargs)}
             try:
@@ -193,9 +189,7 @@ def _node_row_to_dict(row: Any, *, text_limit: int | None = None) -> dict[str, A
 
 def _fetch_node(conn: sqlite3.Connection, node_id: str) -> Any:
     """One node row or errors.not_found (404) when absent."""
-    row = conn.execute(
-        f"SELECT {_NODE_COLUMNS} FROM nodes WHERE id = ?", (node_id,)
-    ).fetchone()
+    row = conn.execute(f"SELECT {_NODE_COLUMNS} FROM nodes WHERE id = ?", (node_id,)).fetchone()
     if row is None:
         raise errors.not_found("unknown node", node_id=node_id)
     return row
@@ -205,9 +199,7 @@ def _hierarchy_path(conn: sqlite3.Connection, node: Any) -> list[str]:
     titles: list[str] = []
     current: str | None = str(node["parent_id"])
     while current is not None:
-        row = conn.execute(
-            "SELECT title, parent_id FROM nodes WHERE id = ?", (current,)
-        ).fetchone()
+        row = conn.execute("SELECT title, parent_id FROM nodes WHERE id = ?", (current,)).fetchone()
         if row is None:
             break
         titles.append(str(row["title"]))
@@ -253,9 +245,7 @@ def inspect_node(node_id: str, db_path: str = DB_PATH) -> dict[str, Any]:
 
 
 @_logged("list_children")
-def list_children(
-    node_id: str, limit: int = 50, db_path: str = DB_PATH
-) -> list[dict[str, Any]]:
+def list_children(node_id: str, limit: int = 50, db_path: str = DB_PATH) -> list[dict[str, Any]]:
     """Flat child summaries (title + text head), max 50 rows, 200-char text.
 
     Flat-fallback safe (§5): children of a page node are the page's blocks, so
@@ -266,8 +256,7 @@ def list_children(
     with db.connect(db_path) as conn:
         _fetch_node(conn, node_id)
         rows = conn.execute(
-            f"SELECT {_NODE_COLUMNS} FROM nodes WHERE parent_id = ?"
-            " ORDER BY position LIMIT ?",
+            f"SELECT {_NODE_COLUMNS} FROM nodes WHERE parent_id = ?" " ORDER BY position LIMIT ?",
             (node_id, limit),
         ).fetchall()
         return [_node_row_to_dict(row, text_limit=_CHILD_SUMMARY_TEXT_MAX) for row in rows]
@@ -286,9 +275,7 @@ def get_parent(node_id: str, db_path: str = DB_PATH) -> dict[str, Any] | None:
 
 
 @_logged("expand_context")
-def expand_context(
-    node_id: str, radius: int = 1, db_path: str = DB_PATH
-) -> list[dict[str, Any]]:
+def expand_context(node_id: str, radius: int = 1, db_path: str = DB_PATH) -> list[dict[str, Any]]:
     """BFS neighborhood (ancestors + descendants + nearest siblings), radius <= 2, <= 5 nodes.
 
     Ancestors: up to ``radius`` steps up the parent chain, root included only
@@ -339,8 +326,7 @@ def expand_context(
                 if depth_map[nid] >= radius:
                     continue
                 for child in conn.execute(
-                    f"SELECT {_NODE_COLUMNS} FROM nodes WHERE parent_id = ?"
-                    " ORDER BY position",
+                    f"SELECT {_NODE_COLUMNS} FROM nodes WHERE parent_id = ?" " ORDER BY position",
                     (nid,),
                 ).fetchall():
                     cid = str(child["id"])
@@ -448,7 +434,7 @@ def select_evidence(
             seen.add(hit.node_id)
             deduped.append(hit)
 
-    kept: list[dict[str, Any]] = []
+    kept: list[EvidenceItem] = []
     with db.connect(db_path) as conn:
         document_id: str | None = None
         for hit in deduped:
@@ -464,23 +450,21 @@ def select_evidence(
             if not evidence_eligible(text, row["page_start"], hit.identified):
                 continue
             kept.append(
-                {
-                    "node_id": hit.node_id,
-                    "title": hit.title,
-                    "text": text,
-                    "snippet": hit.snippet,
-                    "score": hit.score,
-                    "components": dict(hit.components),
-                    "page_start": row["page_start"],
-                    "page_end": row["page_end"],
-                    "depth": hit.depth,
-                    "position": hit.position,
-                    "identified": hit.identified,
-                }
+                EvidenceItem(
+                    node_id=hit.node_id,
+                    title=hit.title,
+                    text=text,
+                    snippet=hit.snippet,
+                    score=hit.score,
+                    components=dict(hit.components),
+                    page_start=row["page_start"],
+                    page_end=row["page_end"],
+                    depth=hit.depth,
+                    position=hit.position,
+                    identified=hit.identified,
+                )
             )
-
-        kept.sort(key=evidence_rank_key)
-        kept = kept[:EVIDENCE_KEEP_TOP]
+        kept = sorted(kept, key=evidence_rank_key)[:EVIDENCE_KEEP_TOP]
 
         per_question: dict[str, list[str]] = {}
         gate_ids: list[str] = []
@@ -496,13 +480,10 @@ def select_evidence(
                 ).fetchall()
                 label_nodes = {str(row["node_id"]) for row in rows}
             supporters = [
-                str(item["node_id"])
+                item.node_id
                 for item in kept
-                if float(item["score"]) >= SUPPORT_THRESHOLD
-                and (
-                    float(item["components"].get("lex", 0.0)) > 0
-                    or str(item["node_id"]) in label_nodes
-                )
+                if float(item.score) >= SUPPORT_THRESHOLD
+                and (float(item.components.get("lex", 0.0)) > 0 or item.node_id in label_nodes)
             ]
             per_question[sub] = supporters
             for node_id in supporters:
@@ -510,12 +491,10 @@ def select_evidence(
                     gate_ids.append(node_id)
 
     insufficient = (
-        not sub_questions
-        or not kept
-        or any(not supporters for supporters in per_question.values())
+        not sub_questions or not kept or any(not supporters for supporters in per_question.values())
     )
     return {
-        "kept": kept,
+        "kept": [item.as_dict() for item in kept],
         "insufficient": insufficient,
         "gate": {
             "threshold": SUPPORT_THRESHOLD,
