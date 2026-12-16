@@ -23,7 +23,7 @@ from typing import Any
 from apps.api.agent.state import AgentState
 from apps.api.ingestion import errors
 from apps.api.retrieval.api import (
-    EVIDENCE_MIN_TEXT_CHARS,
+    evidence_eligible,
     expand_context,
     follow_reference,
     get_parent,
@@ -47,18 +47,18 @@ def _weights_kwarg(state: AgentState) -> dict[str, Any]:
 def _evidence_eligible(node: Any) -> bool:
     """True when this node could itself contribute evidence.
 
-    Same two rules retrieval.md sec 5 applies when selecting evidence: enough
-    text to be quotable, and a page span to cite. A heading-only node fails
-    both, so it is a dead branch rather than evidence.
+    The rule is retrieval-owned (``evidence_eligible``): enough text to be
+    quotable, and a page span to cite. A heading-only node fails both, so it is
+    a dead branch rather than evidence. An inspected node does not carry the
+    identifier flag, so this check does not ask for the exemption
+    ``select_evidence`` grants an identified hit.
     """
     if not isinstance(node, dict):
         return False
     text = node.get("text")
     if text is None:
         return False
-    if len(str(text)) < EVIDENCE_MIN_TEXT_CHARS:
-        return False
-    return node.get("page_start") is not None
+    return evidence_eligible(str(text), node.get("page_start"))
 
 
 def _hit_matched(hit: Any) -> bool:
