@@ -49,6 +49,7 @@ from apps.api.agent.state import AgentState, initial_state
 from apps.api.agent.trace import record_ask
 from apps.api.ingestion import errors
 from apps.api.ingestion.service import DB_PATH as DEFAULT_DB_PATH
+from apps.api.retrieval.context import payload_node_ids
 
 _LOG = logging.getLogger(__name__)
 
@@ -94,11 +95,7 @@ def _approx_tokens(chars: int) -> int:
 
 def _kept_node_ids(evidence: dict[str, Any]) -> list[str]:
     kept = evidence.get("kept", []) if isinstance(evidence, dict) else []
-    return [
-        str(item.get("node_id"))
-        for item in kept
-        if isinstance(item, dict) and item.get("node_id")
-    ]
+    return payload_node_ids(kept)
 
 
 def _build_response(
@@ -115,11 +112,7 @@ def _build_response(
     mistake the estimate for measured usage.
     """
     insufficient = bool(state.get("insufficient"))
-    evidence_ids = [] if insufficient else [
-        str(citation.get("node_id"))
-        for citation in (state.get("citations", []) or [])
-        if isinstance(citation, dict) and citation.get("node_id")
-    ]
+    evidence_ids = [] if insufficient else payload_node_ids(state.get("citations", []) or [])
     answer = state.get("answer_md", CANNED_ABSTENTION)
     if insufficient:
         answer = CANNED_ABSTENTION
