@@ -23,6 +23,9 @@ from typing import Any
 from apps.api.agent.state import AgentState
 from apps.api.ingestion import errors
 from apps.api.retrieval.api import (
+    TOP_K_DEFAULT,
+    TOP_K_MAX,
+    TOP_K_MIN,
     evidence_eligible,
     expand_context,
     follow_reference,
@@ -107,6 +110,7 @@ def _record(
     error: str | None = None,
     fallback: bool | None = None,
     lex_path: Any | None = None,
+    clamped: dict[str, int] | None = None,
 ) -> None:
     """Append the tool_result + trace entry for one wrapper call.
 
@@ -133,6 +137,8 @@ def _record(
         entry["fallback"] = fallback
     if lex_path is not None:
         entry["lex_path"] = lex_path
+    if clamped:
+        entry.update(clamped)
     tool_result: dict[str, Any] = {
         "tool": tool,
         "args": args,
@@ -142,6 +148,8 @@ def _record(
     }
     if lex_path is not None:
         tool_result["lex_path"] = lex_path
+    if clamped:
+        tool_result.update(clamped)
     state["tool_results"].append(tool_result)
     state["trace"].append(entry)
     if not relevant:
@@ -180,8 +188,9 @@ def agent_search_nodes(state: AgentState, args: dict[str, Any]) -> AgentState:
     carry a full point without matching a single query term.
     """
     query = str(args["query"])
-    raw_top_k = int(args.get("top_k", 10))
-    top_k = min(20, max(1, raw_top_k))
+    raw_top_k = int(args.get("top_k", TOP_K_DEFAULT))
+    top_k = min(TOP_K_MAX, max(TOP_K_MIN, raw_top_k))
+    clamped = {"top_k_requested": raw_top_k, "top_k_applied": top_k} if raw_top_k != top_k else None
     start = time.perf_counter()
     hits = search_nodes(
         query=query,
@@ -211,6 +220,7 @@ def agent_search_nodes(state: AgentState, args: dict[str, Any]) -> AgentState:
         error=None,
         fallback=fallback,
         lex_path=lex_path,
+        clamped=clamped,
     )
     return state
 

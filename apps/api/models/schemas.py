@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
+from apps.api.retrieval.scoring import TOP_K_DEFAULT, TOP_K_MAX, TOP_K_MIN
 from pydantic import BaseModel, Field
 
 
 class TreeNode(BaseModel):
-
     id: str
     type: str
     title: str
@@ -99,7 +99,11 @@ class SearchRequest(BaseModel):
 
     document_id: str
     query: str
-    top_k: int = Field(default=10, ge=1, le=20)
+    top_k: int = Field(
+        default=TOP_K_DEFAULT,
+        ge=TOP_K_MIN,
+        le=TOP_K_MAX,
+    )
 
 
 class SearchHit(BaseModel):

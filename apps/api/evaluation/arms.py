@@ -65,6 +65,9 @@ from apps.api.agent.tools import TOOL_TABLE
 from apps.api.retrieval import normalizer
 from apps.api.retrieval.index import in_lex_corpus
 from apps.api.retrieval.scoring import (
+    TOP_K_DEFAULT,
+    TOP_K_MAX,
+    TOP_K_MIN,
     WEIGHT_DEFAULTS,
     ScoredNode,
     format_lex_path,
@@ -76,7 +79,7 @@ ARM_TUKLAS = "tuklas"
 ARM_VECTOR = "vector"
 ARM_NAMES: tuple[str, ...] = (ARM_TUKLAS, ARM_VECTOR)
 
-TOP_K = 20
+TOP_K = TOP_K_MAX
 
 SURFACE_TUKLAS = (
     "per-document BM25 over leaf-node bodies and section-intro nodes, with the "
@@ -131,14 +134,11 @@ class Arm(Protocol):
 
     name: str
 
-    def retrieve(self, question: str, *, max_iterations: int = 12) -> RetrievalResult:
-        ...
+    def retrieve(self, question: str, *, max_iterations: int = 12) -> RetrievalResult: ...
 
-    def answer(self, question: str, *, max_iterations: int = 12) -> AnswerResult:
-        ...
+    def answer(self, question: str, *, max_iterations: int = 12) -> AnswerResult: ...
 
-    def describe(self) -> dict[str, Any]:
-        ...
+    def describe(self) -> dict[str, Any]: ...
 
 
 def dense_embedded_text(node_id: str, title: str, text: str) -> str:
@@ -155,11 +155,10 @@ def dense_embedded_text(node_id: str, title: str, text: str) -> str:
     heading's own line onward), so a surface that prepended the title
     embedded the heading twice.
     """
+
     from experiments.vector.index import CorpusEntry, embeddable_text
 
-    return embeddable_text(
-        CorpusEntry(node_id=node_id, title=title, text=text)
-    )
+    return embeddable_text(CorpusEntry(node_id=node_id, title=title, text=text))
 
 
 def identifier_free_query(query: str) -> str:
@@ -408,6 +407,7 @@ class TuklasArm:
         section-intro nodes. The dense arm scores the same lexical node
         set, so the two numbers a reader needs are comparable.
         """
+
         nodes = self._node_ids()
         lex_nodes = self._lex_node_ids()
         return {
@@ -443,6 +443,7 @@ class TuklasArm:
         number the BM25 corpus was built from and the number the dense
         arm's corpus is cut to.
         """
+
         with _connect(self.db_path) as conn:
             document = conn.execute(
                 "SELECT id FROM documents WHERE id = ? OR slug = ?",
@@ -454,11 +455,7 @@ class TuklasArm:
                 "SELECT id, type, text FROM nodes WHERE document_id = ? ORDER BY depth, position",
                 (str(document["id"]),),
             ).fetchall()
-        return [
-            str(row["id"])
-            for row in rows
-            if in_lex_corpus(str(row["type"]), str(row["text"]))
-        ]
+        return [str(row["id"]) for row in rows if in_lex_corpus(str(row["type"]), str(row["text"]))]
 
 
 class VectorArm:
@@ -677,12 +674,16 @@ class VectorArm:
         that was actually embedded). A trace that recorded only the raw
         question would describe a search that did not happen.
         """
+
         index = self.index()
 
-        def dense_search_nodes(state: agent_state.AgentState, args: dict[str, Any]) -> agent_state.AgentState:
+        def dense_search_nodes(
+            state: agent_state.AgentState, args: dict[str, Any]
+        ) -> agent_state.AgentState:
             raw_query = str(args["query"])
             query = identifier_free_query(raw_query)
-            top_k = min(20, max(1, int(args.get("top_k", 10))))
+            raw_top_k = int(args.get("top_k", TOP_K_DEFAULT))
+            top_k = min(TOP_K_MAX, max(TOP_K_MIN, raw_top_k))
             db_path = state.get("_db_path")
             started = time.perf_counter()
             hits = index.search(query, top_k=top_k)
@@ -703,8 +704,7 @@ class VectorArm:
             matched = [
                 hit
                 for hit in scored
-                if hit.components.get("lex", 0.0) > 0.0
-                or hit.components.get("ident", 0.0) > 0.0
+                if hit.components.get("lex", 0.0) > 0.0 or hit.components.get("ident", 0.0) > 0.0
             ]
             hit_ids = [hit.node_id for hit in matched]
             by_question = dict(state.get("_hits_by_question", {}))
@@ -759,6 +759,7 @@ def _retrieval_latency(state: dict[str, Any]) -> int:
     run whose tool trace is empty (no search happened) has a retrieval
     latency of 0, not a guess.
     """
+
     total = 0.0
     for entry in state.get("trace", []) or []:
         if not isinstance(entry, dict):
