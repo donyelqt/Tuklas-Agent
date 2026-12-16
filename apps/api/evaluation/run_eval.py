@@ -103,9 +103,7 @@ def _document_id(db_path: str, slug: str) -> str:
     from apps.api.ingestion import db as ingestion_db
 
     with ingestion_db.connect(db_path) as conn:
-        rows = conn.execute(
-            "SELECT id FROM documents WHERE slug = ?", (slug,)
-        ).fetchall()
+        rows = conn.execute("SELECT id FROM documents WHERE slug = ?", (slug,)).fetchall()
     if len(rows) != 1:
         raise ValueError(
             f"the document slug {slug!r} resolves to {len(rows)} ingested documents; "
@@ -167,6 +165,27 @@ def _lex_corpus_size(db_path: str, document: str) -> int:
     return sum(1 for row in rows if in_lex_corpus(str(row["type"]), str(row["text"])))
 
 
+def _write_report_json(path: Path, outcome: Any, dataset: Any) -> None:
+    """Write the report JSON with the provenance the text report carries.
+
+    The config id, dataset snapshot and evaluation id are resolved once when
+    the text report is rendered and are persisted in the run row. A JSON that
+    carried the aggregates alone would give a reader no way to tell which run
+    measured it, which AGENTS.md forbids for any metric.
+    """
+    config = outcome["config"]
+    payload = {
+        "config_id": config["config_id"],
+        "dataset_snapshot": dataset.snapshot_id,
+        "evaluation_id": outcome["evaluation_id"],
+        **outcome["aggregates"],
+    }
+    path.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Run one Tuklas evaluation.")
     parser.add_argument("--config", required=True, help="the run config JSON file")
@@ -208,9 +227,7 @@ def main(argv: list[str] | None = None) -> int:
 
     violations, _config_id = eval_config.check_run_config(payload)
     if violations:
-        return _fail(
-            "the run config is invalid:\n  - " + "\n  - ".join(violations)
-        )
+        return _fail("the run config is invalid:\n  - " + "\n  - ".join(violations))
     try:
         run_config = eval_config.load_run_config(payload)
     except eval_config.ConfigError as err:
@@ -285,7 +302,9 @@ def main(argv: list[str] | None = None) -> int:
         vectorless_description.setdefault(
             "n_lex_nodes", _lex_corpus_size(args.db, dataset.questions[0].document)
         )
-        vectorless_description.setdefault("n_nodes", _node_count(args.db, dataset.questions[0].document))
+        vectorless_description.setdefault(
+            "n_nodes", _node_count(args.db, dataset.questions[0].document)
+        )
     if dense_description is not None:
         dense_description.setdefault("n_nodes", _node_count(args.db, dataset.questions[0].document))
 
@@ -309,11 +328,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.report:
         Path(args.report).write_text(text + "\n", encoding="utf-8")
     if args.json:
-        Path(args.json).write_text(
-            json.dumps(outcome["aggregates"], ensure_ascii=False, indent=2, sort_keys=True)
-            + "\n",
-            encoding="utf-8",
-        )
+        _write_report_json(Path(args.json), outcome, dataset)
     return 0
 
 
