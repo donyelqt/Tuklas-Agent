@@ -23,6 +23,7 @@ from typing import Any, ParamSpec, TypeVar
 
 from apps.api.ingestion import db, errors
 from apps.api.ingestion.service import DB_PATH as _INGEST_DB_PATH
+from apps.api.retrieval import normalizer
 from apps.api.retrieval.scoring import (
     WEIGHT_DEFAULTS,
     ScoredNode,
@@ -61,10 +62,6 @@ _EXPAND_NODE_TEXT_MAX = 2000
 EVIDENCE_KEEP_TOP = 8
 EVIDENCE_MIN_TEXT_CHARS = 50
 SUPPORT_THRESHOLD = 0.15
-
-_EVIDENCE_KEEP_TOP = EVIDENCE_KEEP_TOP
-_EVIDENCE_MIN_TEXT_CHARS = EVIDENCE_MIN_TEXT_CHARS
-_SUPPORT_THRESHOLD = SUPPORT_THRESHOLD
 
 _NODE_COLUMNS = (
     "id, document_id, parent_id, type, title, text, page_start, page_end, depth, position"
@@ -421,8 +418,6 @@ def select_evidence(
     ``{'threshold', 'node_ids', 'per_question'}``. Zero sub-questions is an
     invalid plan and fails closed.
     """
-    from apps.api.retrieval import normalizer
-
     seen: set[str] = set()
     deduped: list[ScoredNode] = []
     for hit in hits:
@@ -445,7 +440,7 @@ def select_evidence(
             text = str(row["text"])
             if row["page_start"] is None:
                 continue
-            if len(text) < _EVIDENCE_MIN_TEXT_CHARS and not hit.identified:
+            if len(text) < EVIDENCE_MIN_TEXT_CHARS and not hit.identified:
                 continue
             kept.append(
                 {
@@ -464,7 +459,7 @@ def select_evidence(
             )
 
         kept.sort(key=evidence_rank_key)
-        kept = kept[:_EVIDENCE_KEEP_TOP]
+        kept = kept[:EVIDENCE_KEEP_TOP]
 
         per_question: dict[str, list[str]] = {}
         gate_ids: list[str] = []
@@ -482,7 +477,7 @@ def select_evidence(
             supporters = [
                 str(item["node_id"])
                 for item in kept
-                if float(item["score"]) >= _SUPPORT_THRESHOLD
+                if float(item["score"]) >= SUPPORT_THRESHOLD
                 and (
                     float(item["components"].get("lex", 0.0)) > 0
                     or str(item["node_id"]) in label_nodes
@@ -502,7 +497,7 @@ def select_evidence(
         "kept": kept,
         "insufficient": insufficient,
         "gate": {
-            "threshold": _SUPPORT_THRESHOLD,
+            "threshold": SUPPORT_THRESHOLD,
             "node_ids": gate_ids,
             "per_question": per_question,
         },
@@ -519,6 +514,4 @@ def identifier_labels(query: str) -> list[str]:
     from these. It lives here, on the retrieval surface the agent is allowed
     to import, so the agent does not reach into the normalizer itself.
     """
-    from apps.api.retrieval import normalizer
-
     return [label for label, _level in normalizer.extract_labels(query)]
