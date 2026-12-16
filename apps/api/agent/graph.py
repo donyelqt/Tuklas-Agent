@@ -51,6 +51,7 @@ from apps.api.ingestion import errors
 from apps.api.retrieval.api import (
     EVIDENCE_KEEP_TOP,
     SUPPORT_THRESHOLD,
+    EvidenceItem,
     evidence_rank_key,
     select_evidence,
 )
@@ -59,8 +60,7 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
 CANNED_ABSTENTION = (
-    "The retrieved evidence is insufficient to answer this question from the "
-    "documents."
+    "The retrieved evidence is insufficient to answer this question from the " "documents."
 )
 
 MAX_TOOL_ITERATIONS = 12
@@ -97,12 +97,10 @@ class Generator(Protocol):
         evidence: dict[str, Any],
         *,
         gate_passed: bool,
-    ) -> dict[str, Any]:
-        ...
+    ) -> dict[str, Any]: ...
 
 
 class StubGenerator:
-
     def generate(
         self,
         context: dict[str, Any],
@@ -168,9 +166,7 @@ def _split_query(question: str) -> list[str]:
     raw = question.strip()
     if not raw:
         return []
-    parts = re.split(
-        r"\s*(?:\?|!)\s*|\s*,\s*|\s+\b(?:and|or|but)\b\s+", raw, flags=re.IGNORECASE
-    )
+    parts = re.split(r"\s*(?:\?|!)\s*|\s*,\s*|\s+\b(?:and|or|but)\b\s+", raw, flags=re.IGNORECASE)
     cleaned = [
         part.strip().rstrip("?!.")
         for part in parts
@@ -202,14 +198,10 @@ def _query_plan_node(state: AgentState) -> AgentState:
     """Plan node: 1-4 sub-questions, else retry the plan once, else invalid."""
     question = state["question"]
     sub_questions = _split_query(question)
-    state["trace"].append(
-        {"node": "plan", "attempt": 1, "sub_questions": list(sub_questions)}
-    )
+    state["trace"].append({"node": "plan", "attempt": 1, "sub_questions": list(sub_questions)})
     if not sub_questions:
         sub_questions = _split_query_retry(question)
-        state["trace"].append(
-            {"node": "plan", "attempt": 2, "sub_questions": list(sub_questions)}
-        )
+        state["trace"].append({"node": "plan", "attempt": 2, "sub_questions": list(sub_questions)})
     state["sub_questions"] = sub_questions
     if not sub_questions:
         state["trace"].append({"node": "plan", "result": "invalid_plan"})
@@ -274,9 +266,7 @@ def _expand_or_backtrack_node(state: AgentState) -> AgentState:
             if node_id not in batch or node_id in expanded:
                 continue
             expanded.add(node_id)
-            state = TOOL_TABLE["expand_context"](
-                state, {"node_id": node_id, "radius": 1}
-            )
+            state = TOOL_TABLE["expand_context"](state, {"node_id": node_id, "radius": 1})
             break
     state["_expanded"] = sorted(expanded)
     return state
@@ -288,11 +278,7 @@ def _searched_sub_questions(state: AgentState) -> list[str]:
         return []
     broadened_for = list(state.get("_broadened_for", []))
     planned = list(state.get("sub_questions", []))
-    return [
-        sub
-        for sub in planned
-        if sub in searched or sub in broadened_for
-    ]
+    return [sub for sub in planned if sub in searched or sub in broadened_for]
 
 
 def _select_evidence_node(state: AgentState) -> AgentState:
@@ -315,7 +301,7 @@ def _select_evidence_node(state: AgentState) -> AgentState:
     asked = _searched_sub_questions(state)
     by_question = state.get("_hits_by_question", {})
     per_question: dict[str, list[str]] = {}
-    kept: list[dict[str, Any]] = []
+    kept: list[EvidenceItem] = []
     seen: set[str] = set()
     threshold = SUPPORT_THRESHOLD
     for sub_question in asked:
@@ -327,27 +313,23 @@ def _select_evidence_node(state: AgentState) -> AgentState:
         per_question[sub_question] = list(
             result.get("gate", {}).get("per_question", {}).get(sub_question, [])
         )
-        for item in result.get("kept", []):
-            node_id = str(item.get("node_id"))
-            if node_id in seen:
+        for payload in result.get("kept", []):
+            item = payload if isinstance(payload, EvidenceItem) else EvidenceItem.from_dict(payload)
+            if item.node_id in seen:
                 continue
-            seen.add(node_id)
+            seen.add(item.node_id)
             kept.append(item)
     kept.sort(key=evidence_rank_key)
     supporter_ids: set[str] = set()
     for supporters in per_question.values():
         supporter_ids.update(str(node_id) for node_id in supporters)
-    supporters_kept = [
-        item for item in kept if str(item.get("node_id")) in supporter_ids
-    ]
-    others = [item for item in kept if str(item.get("node_id")) not in supporter_ids]
+    supporters_kept = [item for item in kept if item.node_id in supporter_ids]
+    others = [item for item in kept if item.node_id not in supporter_ids]
     kept = (supporters_kept + others)[:EVIDENCE_KEEP_TOP]
     kept.sort(key=evidence_rank_key)
-    kept_ids = {str(item.get("node_id")) for item in kept}
+    kept_ids = {item.node_id for item in kept}
     per_question = {
-        sub_question: [
-            node_id for node_id in supporters if node_id in kept_ids
-        ]
+        sub_question: [node_id for node_id in supporters if node_id in kept_ids]
         for sub_question, supporters in per_question.items()
     }
     gate_ids: list[str] = []
@@ -356,13 +338,9 @@ def _select_evidence_node(state: AgentState) -> AgentState:
             if node_id not in gate_ids:
                 gate_ids.append(node_id)
     planned = list(state.get("sub_questions", []))
-    missing = [
-        sub_question
-        for sub_question in planned
-        if not per_question.get(sub_question)
-    ]
+    missing = [sub_question for sub_question in planned if not per_question.get(sub_question)]
     evidence = {
-        "kept": kept,
+        "kept": [item.as_dict() for item in kept],
         "insufficient": bool(missing) or not kept,
         "gate": {
             "threshold": threshold,
@@ -404,9 +382,7 @@ def _gate_verdict(state: AgentState) -> tuple[bool, list[str]]:
     missing: list[str] = []
     for sub_question in state.get("sub_questions", []):
         supporters = [
-            node_id
-            for node_id in per_question.get(sub_question, [])
-            if node_id in kept_ids
+            node_id for node_id in per_question.get(sub_question, []) if node_id in kept_ids
         ]
         if not supporters:
             missing.append(sub_question)
