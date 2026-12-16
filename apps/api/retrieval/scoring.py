@@ -211,7 +211,7 @@ def evidence_rank_key(item: Any) -> tuple[int, float, int, int, str]:
         )
     return (
         0 if bool(item.identified) else 1,
-        -float(item.score),
+        -float(item.score or 0.0),
         int(item.depth),
         int(item.position),
         str(item.node_id),
