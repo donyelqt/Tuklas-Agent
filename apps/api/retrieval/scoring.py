@@ -109,7 +109,6 @@ def format_lex_path(info: LexPathInfo) -> str:
 
 @dataclass(frozen=True)
 class ScoredNode:
-
     node_id: str
     title: str
     snippet: str
@@ -191,21 +190,27 @@ def _rank_key(node: ScoredNode) -> tuple[int, float, int, int, str]:
 
 
 def evidence_rank_key(item: Any) -> tuple[int, float, int, int, str]:
-    """The same ordering, applied to an evidence-set item (a plain dict).
+    """The same ordering, applied to an evidence-set item or its payload.
 
-    The evidence set is the only thing that crosses the retrieval boundary
-    (architecture.md §2: `select_evidence` owns the ScoredNode -> dict
-    boundary), so the order has to be expressible on the dict as well. The
-    agent merges several sub-questions' evidence sets and cuts the merged
-    list; if that cut used a different order than the one retrieval used, the
-    window could again drop the provision the user named.
+    Two shapes exist at this seam, both during migration: retrieval sorts the
+    typed ``EvidenceItem``, and the agent sorts the payloads that merged
+    evidence sets are made of. Reading either through one key is what keeps
+    the window from dropping the provision the user named.
     """
+    if isinstance(item, dict):
+        return (
+            0 if bool(item.get("identified")) else 1,
+            -float(item.get("score", 0.0) or 0.0),
+            int(item.get("depth", 0) or 0),
+            int(item.get("position", 0) or 0),
+            str(item.get("node_id", "")),
+        )
     return (
-        0 if bool(item.get("identified")) else 1,
-        -float(item.get("score", 0.0)),
-        int(item.get("depth", 0) or 0),
-        int(item.get("position", 0) or 0),
-        str(item.get("node_id", "")),
+        0 if bool(item.identified) else 1,
+        -float(item.score),
+        int(item.depth),
+        int(item.position),
+        str(item.node_id),
     )
 
 
