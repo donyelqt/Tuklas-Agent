@@ -84,8 +84,9 @@ def evidence_eligible(
     reason to keep it.
 
     This is the one implementation of the rule. ``select_evidence`` applies it
-    to hits, and the agent applies it to inspected nodes; the agent's nodes do
-    not carry the identifier flag, so their check passes the default.
+    to hits, and the agent applies it to inspected nodes. Both pass the
+    identifier flag they carry; an inspected node has none, so the agent's
+    check falls back to the same default this signature declares.
     """
     return page_start is not None and (identified or len(text) >= EVIDENCE_MIN_TEXT_CHARS)
 
