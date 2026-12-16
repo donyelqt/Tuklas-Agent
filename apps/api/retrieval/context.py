@@ -39,6 +39,20 @@ def _item_id(item: Any) -> str:
     return str(_item_field(item, "node_id", ""))
 
 
+def payload_node_ids(payloads: Any) -> list[str]:
+    """Node ids from a list of evidence payloads, in order.
+
+    Accepts list or tuple and skips a payload whose node_id is falsy.
+    """
+    if not isinstance(payloads, list | tuple):
+        return []
+    return [
+        str(_item_field(payload, "node_id"))
+        for payload in payloads
+        if _item_field(payload, "node_id")
+    ]
+
+
 def _item_text(item: Any) -> str:
     for key in ("text", "snippet"):
         value = _item_field(item, key)

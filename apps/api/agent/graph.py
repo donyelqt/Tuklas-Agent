@@ -55,7 +55,7 @@ from apps.api.retrieval.api import (
     evidence_rank_key,
     select_evidence,
 )
-from apps.api.retrieval.context import build_context
+from apps.api.retrieval.context import build_context, payload_node_ids
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
@@ -374,11 +374,7 @@ def _gate_verdict(state: AgentState) -> tuple[bool, list[str]]:
     evidence = state.get("evidence", {})
     gate = evidence.get("gate", {}) if isinstance(evidence, dict) else {}
     per_question = gate.get("per_question", {}) if isinstance(gate, dict) else {}
-    kept_ids = {
-        str(item.get("node_id"))
-        for item in (evidence.get("kept", []) if isinstance(evidence, dict) else [])
-        if isinstance(item, dict)
-    }
+    kept_ids = set(payload_node_ids(evidence.get("kept", []) if isinstance(evidence, dict) else []))
     missing: list[str] = []
     for sub_question in state.get("sub_questions", []):
         supporters = [
@@ -520,11 +516,7 @@ def _generate_node_factory(generator: Generator) -> Any:
         state["insufficient"] = bool(result.get("insufficient", False))
         citations = result.get("citations", [])
         state["citations"] = list(citations) if isinstance(citations, list) else []
-        state["evidence_ids"] = [
-            str(citation.get("node_id"))
-            for citation in state["citations"]
-            if isinstance(citation, dict) and citation.get("node_id")
-        ]
+        state["evidence_ids"] = payload_node_ids(state["citations"])
         if "tokens_source" in result:
             state["_gen_tokens_source"] = result["tokens_source"]
         if "model" in result:
