@@ -58,7 +58,11 @@ def _evidence_eligible(node: Any) -> bool:
     text = node.get("text")
     if text is None:
         return False
-    return evidence_eligible(str(text), node.get("page_start"))
+    return evidence_eligible(
+        str(text),
+        node.get("page_start"),
+        bool(node.get("identified", False)),
+    )
 
 
 def _hit_matched(hit: Any) -> bool:
@@ -355,11 +359,7 @@ def agent_follow_reference(state: AgentState, args: dict[str, Any]) -> AgentStat
         return state
     latency = (time.perf_counter() - start) * 1000.0
     node = followed.get("node") if isinstance(followed, dict) else None
-    ids = (
-        [str(node["node_id"])]
-        if isinstance(node, dict) and node.get("node_id")
-        else []
-    )
+    ids = [str(node["node_id"])] if isinstance(node, dict) and node.get("node_id") else []
     resolved = isinstance(followed, dict) and followed.get("status") == "resolved"
     _record(
         state,
@@ -390,11 +390,7 @@ def agent_get_source(state: AgentState, args: dict[str, Any]) -> AgentState:
         )
         return state
     latency = (time.perf_counter() - start) * 1000.0
-    ids = (
-        [str(source["node_id"])]
-        if isinstance(source, dict) and source.get("node_id")
-        else []
-    )
+    ids = [str(source["node_id"])] if isinstance(source, dict) and source.get("node_id") else []
     _record(
         state,
         "get_source",
