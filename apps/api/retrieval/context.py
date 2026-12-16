@@ -48,7 +48,7 @@ def _item_text(item: Any) -> str:
 
 
 def _item_score(item: Any) -> float:
-    return float(_item_field(item, "score", 0.0))
+    return float(_item_field(item, "score", 0.0) or 0.0)
 
 
 def _item_depth(item: Any) -> int:
