@@ -89,6 +89,10 @@ LEX_PATH_FTS5_FALLBACK = "fts5-fallback"
 
 LEX_PATH_FTS5_FALLBACK_INFO = LexPathInfo(path=LEX_PATH_FTS5_FALLBACK)
 
+TOP_K_MIN = 1
+TOP_K_MAX = 20
+TOP_K_DEFAULT = 10
+
 
 def format_lex_path(info: LexPathInfo) -> str:
     """The lex path as the run row records it.

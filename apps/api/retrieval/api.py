@@ -26,6 +26,9 @@ from apps.api.ingestion.service import DB_PATH as _INGEST_DB_PATH
 from apps.api.retrieval import normalizer
 from apps.api.retrieval.evidence_item import EvidenceItem
 from apps.api.retrieval.scoring import (
+    TOP_K_DEFAULT,
+    TOP_K_MAX,
+    TOP_K_MIN,
     WEIGHT_DEFAULTS,
     ScoredNode,
     evidence_rank_key,
@@ -38,6 +41,9 @@ __all__ = [
     "EVIDENCE_KEEP_TOP",
     "EVIDENCE_MIN_TEXT_CHARS",
     "SUPPORT_THRESHOLD",
+    "TOP_K_DEFAULT",
+    "TOP_K_MAX",
+    "TOP_K_MIN",
     "evidence_eligible",
     "evidence_rank_key",
     "expand_context",
@@ -230,8 +236,8 @@ def search_nodes(
     the scoring function is a value that is validated, hashed into the run's
     identity, recorded in every row, and applied to nothing.
     """
-    if top_k > 20 or top_k < 1:
-        raise ValueError(f"top_k must be in [1, 20], got {top_k}")
+    if top_k > TOP_K_MAX or top_k < TOP_K_MIN:
+        raise ValueError(f"top_k must be in [{TOP_K_MIN}, {TOP_K_MAX}], got {top_k}")
     effective = dict(WEIGHT_DEFAULTS) if weights is None else dict(weights)
     hits, _lex_path_info = score_nodes(db_path, document_id, query, weights=effective)
     return hits[:top_k]
