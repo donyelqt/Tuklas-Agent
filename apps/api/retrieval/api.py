@@ -37,6 +37,7 @@ __all__ = [
     "EVIDENCE_KEEP_TOP",
     "EVIDENCE_MIN_TEXT_CHARS",
     "SUPPORT_THRESHOLD",
+    "evidence_eligible",
     "evidence_rank_key",
     "expand_context",
     "follow_reference",
@@ -67,6 +68,27 @@ SUPPORT_THRESHOLD = 0.15
 _NODE_COLUMNS = (
     "id, document_id, parent_id, type, title, text, page_start, page_end, depth, position"
 )
+
+
+def evidence_eligible(
+    text: str,
+    page_start: int | None,
+    identified: bool = False,
+) -> bool:
+    """True when a node carries what evidence needs (retrieval.md sec 5).
+
+    Two conditions: a page span to cite, and at least
+    ``EVIDENCE_MIN_TEXT_CHARS`` characters of text. An ``identified`` node is
+    exempt from the length floor, because the identifier match is its own
+    reason to keep it.
+
+    This is the one implementation of the rule. ``select_evidence`` applies it
+    to hits, and the agent applies it to inspected nodes; the agent's nodes do
+    not carry the identifier flag, so their check passes the default.
+    """
+    return page_start is not None and (
+        identified or len(text) >= EVIDENCE_MIN_TEXT_CHARS
+    )
 
 
 def _result_ids(result: Any) -> list[str]:
@@ -439,9 +461,7 @@ def select_evidence(
             if document_id is None:
                 document_id = str(row["document_id"])
             text = str(row["text"])
-            if row["page_start"] is None:
-                continue
-            if len(text) < EVIDENCE_MIN_TEXT_CHARS and not hit.identified:
+            if not evidence_eligible(text, row["page_start"], hit.identified):
                 continue
             kept.append(
                 {
