@@ -509,17 +509,14 @@ def score_nodes(
             token for token in tokenize_for_bm25(query) if token not in query_label_tokens
         ]
 
+        lex, lex_path_info = _lex_scores(
+            conn, lex_tokens, [str(r["id"]) for r in candidates], real_doc_id
+        )
         identified: set[str] = set()
         if fallback:
-            lex, lex_path_info = _lex_scores(
-                conn, lex_tokens, [str(r["id"]) for r in candidates], real_doc_id
-            )
             ident: dict[str, float] = {}
             title: dict[str, float] = {}
         else:
-            lex, lex_path_info = _lex_scores(
-                conn, lex_tokens, [str(r["id"]) for r in candidates], real_doc_id
-            )
             ident, identified = _ident_lookup(conn, real_doc_id, query_labels)
             title = _title_scores(conn, real_doc_id, query, query_label_tokens)
 
