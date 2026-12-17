@@ -337,7 +337,9 @@ export function Explorer() {
             aria-pressed={theme === "light"}
             aria-label={explorer.header.themeToggleLabel}
             onClick={onToggleTheme}
-            className="inline-flex h-6 self-center items-center gap-1.5 border border-rule px-2 font-mono text-[11px] text-ink-7 transition-colors duration-120 hover:text-ink-9 focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2"
+            className={`inline-flex h-6 self-center items-center gap-1.5 border border-rule px-2 font-mono text-[11px] transition-[background-color,color,transform] duration-120 ease-[cubic-bezier(.23,1,.32,1)] active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2 ${
+              theme === "light" ? "bg-ink-4 text-ink-9" : "text-ink-7 hover:text-ink-9"
+            }`}
           >
             {theme === "light" ? (
               <Sun aria-hidden="true" size={14} weight="regular" />
