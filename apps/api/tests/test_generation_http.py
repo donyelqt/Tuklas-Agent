@@ -19,11 +19,10 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any
 
 import pytest
-from apps.api.generation.interface import LLMInterface
+from apps.api.generation.interface import DEFAULT_KEEP_ALIVE, LLMInterface
 
 
 class _Recorder:
-
     def __init__(self) -> None:
         self.requests: list[dict[str, Any]] = []
         self.mode = "single"
@@ -49,8 +48,7 @@ class _Recorder:
                     self.end_headers()
                     for piece in ("Hel", "lo ", "world"):
                         self.wfile.write(
-                            json.dumps({"response": piece, "done": False}).encode()
-                            + b"\n"
+                            json.dumps({"response": piece, "done": False}).encode() + b"\n"
                         )
                     self.wfile.write(
                         json.dumps(
@@ -136,9 +134,7 @@ def test_generation_request_carries_the_pinned_sampling_parameters(
 
 def test_generation_stream_request_sets_the_stream_flag(recorder: Any) -> None:
     recorder.mode = "stream"
-    llm = LLMInterface(
-        model="recorded-model", base_url=recorder.base_url, seed=42
-    )
+    llm = LLMInterface(model="recorded-model", base_url=recorder.base_url, seed=42)
     result, chunks = llm.stream_result("the question")
     body = recorder.requests[-1]
     assert body["stream"] is True
@@ -150,6 +146,39 @@ def test_generation_stream_request_sets_the_stream_flag(recorder: Any) -> None:
     assert result.completion_tokens == 3
 
 
+def test_generation_request_carries_the_keep_alive_default(recorder: Any) -> None:
+    """The keep-alive rides on every request so the model does not drop mid-session.
+
+    Without it the backend frees the model on its own schedule and the next
+    question pays a load cost, which shows up as a slow first answer rather
+    than an error.
+    """
+    llm = LLMInterface(model="recorded-model", base_url=recorder.base_url, seed=42)
+    llm.generate("the question")
+    assert recorder.requests, "the backend must have received a request"
+    assert recorder.requests[-1]["keep_alive"] == DEFAULT_KEEP_ALIVE
+
+
+def test_generation_request_honours_an_explicit_keep_alive(recorder: Any) -> None:
+    """A per-call override wins, so a caller can hold the model longer or shorter."""
+    llm = LLMInterface(
+        model="recorded-model",
+        base_url=recorder.base_url,
+        seed=42,
+        keep_alive=3600,
+    )
+    llm.generate("the question")
+    assert recorder.requests[-1]["keep_alive"] == 3600
+
+
+def test_stream_request_carries_the_keep_alive_too(recorder: Any) -> None:
+    """The stream path sends the same residency setting, not only the single-shot path."""
+    recorder.mode = "stream"
+    llm = LLMInterface(model="recorded-model", base_url=recorder.base_url, seed=42)
+    llm.stream_result("the question")
+    assert recorder.requests[-1]["keep_alive"] == DEFAULT_KEEP_ALIVE
+
+
 def test_generation_single_shot_and_stream_send_the_same_request(
     recorder: Any,
 ) -> None:
@@ -158,9 +187,7 @@ def test_generation_single_shot_and_stream_send_the_same_request(
     The two calls differ only in the `stream` flag; every sampling parameter
     is identical, so the backend produces the same answer from the same seed.
     """
-    llm = LLMInterface(
-        model="recorded-model", base_url=recorder.base_url, seed=42
-    )
+    llm = LLMInterface(model="recorded-model", base_url=recorder.base_url, seed=42)
     llm.generate("the question")
     single = recorder.requests[-1]
     recorder.mode = "stream"
@@ -180,9 +207,7 @@ def test_generation_a_per_call_seed_overrides_the_instance(recorder: Any) -> Non
     per-call seed and temperature, and the recorded result must carry the
     EFFECTIVE values - the record and the run cannot disagree.
     """
-    llm = LLMInterface(
-        model="recorded-model", base_url=recorder.base_url, temperature=0.0, seed=42
-    )
+    llm = LLMInterface(model="recorded-model", base_url=recorder.base_url, temperature=0.0, seed=42)
     result = llm.generate("the question", temperature=0.7, seed=99)
     options = recorder.requests[-1]["options"]
     assert options["seed"] == 99
@@ -195,9 +220,7 @@ def test_generation_a_per_call_seed_overrides_the_instance(recorder: Any) -> Non
 
 
 def test_generation_stop_and_max_tokens_are_sent(recorder: Any) -> None:
-    llm = LLMInterface(
-        model="recorded-model", base_url=recorder.base_url, seed=42
-    )
+    llm = LLMInterface(model="recorded-model", base_url=recorder.base_url, seed=42)
     llm.generate("the question", stop=["\n\n"], max_tokens=256)
     options = recorder.requests[-1]["options"]
     assert options["stop"] == ["\n\n"]
@@ -229,9 +252,7 @@ def test_generation_unusable_body_is_a_503_not_an_answer(recorder: Any) -> None:
     thread.start()
     try:
         port = server.server_address[1]
-        llm = LLMInterface(
-            model="recorded-model", base_url=f"http://127.0.0.1:{port}", seed=42
-        )
+        llm = LLMInterface(model="recorded-model", base_url=f"http://127.0.0.1:{port}", seed=42)
         with pytest.raises(errors.ApiError) as excinfo:
             llm.generate("the question")
         assert excinfo.value.code == "LLM_UNAVAILABLE"
@@ -270,9 +291,7 @@ def test_generation_an_empty_response_is_a_503_not_an_empty_answer(
     thread.start()
     try:
         port = server.server_address[1]
-        llm = LLMInterface(
-            model="recorded-model", base_url=f"http://127.0.0.1:{port}", seed=42
-        )
+        llm = LLMInterface(model="recorded-model", base_url=f"http://127.0.0.1:{port}", seed=42)
         with pytest.raises(errors.ApiError) as excinfo:
             llm.generate("the question")
         assert excinfo.value.code == "LLM_UNAVAILABLE"
@@ -294,9 +313,7 @@ def test_generation_a_stream_with_no_text_is_a_503(recorder: Any) -> None:
             self.send_response(200)
             self.send_header("Content-Type", "application/x-ndjson")
             self.end_headers()
-            self.wfile.write(
-                json.dumps({"response": "", "done": True}).encode() + b"\n"
-            )
+            self.wfile.write(json.dumps({"response": "", "done": True}).encode() + b"\n")
             self.wfile.flush()
 
     server = HTTPServer(("127.0.0.1", 0), _EmptyStream)
@@ -304,9 +321,7 @@ def test_generation_a_stream_with_no_text_is_a_503(recorder: Any) -> None:
     thread.start()
     try:
         port = server.server_address[1]
-        llm = LLMInterface(
-            model="recorded-model", base_url=f"http://127.0.0.1:{port}", seed=42
-        )
+        llm = LLMInterface(model="recorded-model", base_url=f"http://127.0.0.1:{port}", seed=42)
         with pytest.raises(errors.ApiError) as excinfo:
             llm.stream_result("the question")
         assert excinfo.value.code == "LLM_UNAVAILABLE"
@@ -325,9 +340,7 @@ def test_generation_a_closed_port_fails_fast(recorder: Any) -> None:
     probe.bind(("127.0.0.1", 0))
     port = probe.getsockname()[1]
     probe.close()
-    llm = LLMInterface(
-        model="recorded-model", base_url=f"http://127.0.0.1:{port}", timeout=120.0
-    )
+    llm = LLMInterface(model="recorded-model", base_url=f"http://127.0.0.1:{port}", timeout=120.0)
     start = time.perf_counter()
     with pytest.raises(errors.ApiError) as excinfo:
         llm.generate("the question")

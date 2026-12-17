@@ -15,6 +15,7 @@ configured run cannot drift.
 | ``TUKLAS_LLM_TEMPERATURE`` | ``0.0`` | the sampling temperature (0 is fixed) |
 | ``TUKLAS_LLM_SEED`` | ``42`` | the pinned seed |
 | ``TUKLAS_LLM_TIMEOUT`` | ``120.0`` | the read timeout, in seconds |
+| ``TUKLAS_LLM_KEEP_ALIVE`` | ``300.0`` | seconds the backend keeps the model resident after the last request |
 
 The temperature is pinned at 0 by default because api.md §4 fixes it for the
 eval; a non-zero value is allowed for exploration but is recorded, so a run
@@ -28,6 +29,7 @@ import os
 from apps.api.generation.interface import (
     DEFAULT_BACKEND,
     DEFAULT_BASE_URL,
+    DEFAULT_KEEP_ALIVE,
     DEFAULT_MODEL,
     DEFAULT_SEED,
     DEFAULT_TEMPERATURE,
@@ -41,6 +43,7 @@ ENV_BASE_URL = "TUKLAS_LLM_BASE_URL"
 ENV_TEMPERATURE = "TUKLAS_LLM_TEMPERATURE"
 ENV_SEED = "TUKLAS_LLM_SEED"
 ENV_TIMEOUT = "TUKLAS_LLM_TIMEOUT"
+ENV_KEEP_ALIVE = "TUKLAS_LLM_KEEP_ALIVE"
 
 
 def _float(name: str, default: float) -> float:
@@ -71,6 +74,7 @@ def generator_from_env() -> GenerationService:
         temperature=_float(ENV_TEMPERATURE, DEFAULT_TEMPERATURE),
         seed=_int(ENV_SEED, DEFAULT_SEED),
         timeout=_float(ENV_TIMEOUT, DEFAULT_TIMEOUT),
+        keep_alive=_float(ENV_KEEP_ALIVE, DEFAULT_KEEP_ALIVE),
     )
 
 
@@ -80,6 +84,7 @@ __all__ = [
     "ENV_MODEL",
     "ENV_SEED",
     "ENV_TEMPERATURE",
+    "ENV_KEEP_ALIVE",
     "ENV_TIMEOUT",
     "generator_from_env",
 ]

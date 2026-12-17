@@ -56,6 +56,11 @@ DEFAULT_TIMEOUT = 120.0
 
 CONNECT_TIMEOUT = 5.0
 
+# How long the backend keeps the model resident after the last request,
+# in seconds. Without it the runner evicts the model on its own schedule and
+# the first question pays a model load.
+DEFAULT_KEEP_ALIVE = 300.0
+
 SUPPORTED_BACKENDS = ("ollama",)
 
 
@@ -97,6 +102,7 @@ class LLMInterface:
         temperature: float = DEFAULT_TEMPERATURE,
         seed: int = DEFAULT_SEED,
         timeout: float = DEFAULT_TIMEOUT,
+        keep_alive: float = DEFAULT_KEEP_ALIVE,
     ) -> None:
         """Bind the backend, the model and the sampling parameters.
 
@@ -116,6 +122,7 @@ class LLMInterface:
         self.temperature = float(temperature)
         self.seed = int(seed)
         self.timeout = float(timeout)
+        self.keep_alive = float(keep_alive)
 
 
     def _timeout(self) -> httpx.Timeout:
@@ -166,6 +173,7 @@ class LLMInterface:
             "prompt": prompt,
             "stream": stream,
             "options": self._options(stop, max_tokens, temperature, seed),
+            "keep_alive": self.keep_alive,
         }
 
     def _unavailable(self, reason: str) -> errors.ApiError:
