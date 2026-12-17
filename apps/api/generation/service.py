@@ -30,6 +30,7 @@ from apps.api.generation.citations import assemble_citations
 from apps.api.generation.interface import (
     DEFAULT_BACKEND,
     DEFAULT_BASE_URL,
+    DEFAULT_KEEP_ALIVE,
     DEFAULT_MODEL,
     DEFAULT_SEED,
     DEFAULT_TEMPERATURE,
@@ -206,6 +207,7 @@ def build_generator(
     temperature: float = DEFAULT_TEMPERATURE,
     seed: int = DEFAULT_SEED,
     timeout: float = DEFAULT_TIMEOUT,
+    keep_alive: float = DEFAULT_KEEP_ALIVE,
 ) -> GenerationService:
     """The production generator: the real LLM behind the agent's seam.
 
@@ -223,6 +225,7 @@ def build_generator(
             temperature=temperature,
             seed=seed,
             timeout=timeout,
+            keep_alive=keep_alive,
         )
     )
 
